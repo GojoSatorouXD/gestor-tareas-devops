@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block titulo %}Tareas{% endblock %}
+{% block contenido %}
+<h1>Mis tareas</h1>
+
+<form class="tarjeta filtros" method="get" action="{{ url_for('web.inicio') }}">
+  <div>
+    <label for="q">Buscar</label>
+    <input id="q" name="q" type="search" placeholder="Título o descripción" value="{{ filtros.texto or '' }}">
+  </div>
+  <div>
+    <label for="estado">Estado</label>
+    <select id="estado" name="estado">
+      <option value="">Todos</option>
+      {% for e in estados %}
+        <option value="{{ e }}" {{ 'selected' if filtros.estado == e }}>{{ etiquetas_estado[e] }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="prioridad">Prioridad</label>
+    <select id="prioridad" name="prioridad">
+      <option value="">Todas</option>
+      {% for p in prioridades %}
+        <option value="{{ p }}" {{ 'selected' if filtros.prioridad == p }}>{{ p|capitalize }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="categoria">Categoría</label>
+    <select id="categoria" name="categoria">
+      <option value="">Todas</option>
+      {% for c in categorias %}
+        <option value="{{ c }}" {{ 'selected' if filtros.categoria == c }}>{{ c }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="check">
+    <input id="vencidas" name="vencidas" type="checkbox" value="1" {{ 'checked' if filtros.solo_vencidas }}>
+    <label for="vencidas" style="margin:0">Solo vencidas</label>
+  </div>
+  <div class="acciones">
+    <button class="boton" type="submit">Filtrar</button>
+    <a class="boton boton-sec" href="{{ url_for('web.inicio') }}">Limpiar</a>
+  </div>
+</form>
+
+<div class="tarjeta">
+  <p class="descripcion" style="margin-top:0">{{ tareas|length }} tarea(s) encontradas.</p>
+  {% if tareas %}
+  <div class="tabla-envoltura">
+    <table>
+      <thead>
+        <tr>
+          <th>Tarea</th><th>Prioridad</th><th>Estado</th><th>Fecha límite</th><th>Categoría</th><th>Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for t in tareas %}
+        {% set vencida = t.esta_vencida(hoy) %}
+        <tr class="{{ 'vencida' if vencida }} {{ t.estado }}">
+          <td>
+            <div class="titulo"><strong>{{ t.titulo }}</strong></div>
+            {% if t.descripcion %}<div class="descripcion">{{ t.descripcion }}</div>{% endif %}
+          </td>
+          <td><span class="etiqueta prioridad-{{ t.prioridad }}">{{ t.prioridad|capitalize }}</span></td>
+          <td><span class="etiqueta estado-{{ t.estado }}">{{ etiquetas_estado[t.estado] }}</span></td>
+          <td>
+            {{ t.fecha_limite.strftime('%d/%m/%Y') if t.fecha_limite else '—' }}
+            {% if vencida %}<br><span class="etiqueta etiqueta-vencida">Vencida</span>{% endif %}
+          </td>
+          <td>{% if t.categoria %}<span class="etiqueta categoria">{{ t.categoria }}</span>{% else %}—{% endif %}</td>
+          <td>
+            <div class="acciones">
+              {% if t.estado != 'completada' %}
+              <form method="post" action="{{ url_for('web.completar', tarea_id=t.id) }}">
+                <button class="boton boton-chico" type="submit" title="Marcar como completada">✔</button>
+              </form>
+              {% endif %}
+              <a class="boton boton-sec boton-chico" href="{{ url_for('web.editar', tarea_id=t.id) }}">Editar</a>
+              <form method="post" action="{{ url_for('web.eliminar', tarea_id=t.id) }}"
+                    onsubmit="return confirm('¿Eliminar la tarea?');">
+                <button class="boton boton-peligro boton-chico" type="submit">Eliminar</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <div class="vacio">
+      No hay tareas que coincidan. <a href="{{ url_for('web.nueva') }}">Crea la primera</a>.
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
