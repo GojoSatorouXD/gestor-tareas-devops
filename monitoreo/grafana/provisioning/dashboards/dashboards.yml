@@ -1,0 +1,11 @@
+# Proveedor de dashboards: carga los JSON de /var/lib/grafana/dashboards.
+apiVersion: 1
+
+providers:
+  - name: gestor-tareas
+    folder: Gestor de Tareas
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards
