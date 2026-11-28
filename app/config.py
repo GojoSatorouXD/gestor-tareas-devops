@@ -1,0 +1,35 @@
+"""Configuración de la aplicación.
+
+Todos los valores sensibles se leen de variables de entorno (principio 12-factor):
+el mismo código sirve para desarrollo, pruebas y producción, y nunca se guardan
+secretos en el repositorio.
+"""
+
+import os
+import secrets
+
+
+class Config:
+    """Configuración base (desarrollo y producción)."""
+
+    # Si no se define SECRET_KEY se genera una aleatoria al arrancar.
+    # Es seguro (nadie la conoce), pero las sesiones se invalidan al reiniciar.
+    SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+
+    # En Docker Compose apunta a PostgreSQL; sin variable usa un SQLite local.
+    SQLALCHEMY_DATABASE_URI = os.environ.get("DATABASE_URL") or "sqlite:///gestor.db"
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    # Verifica la conexión antes de usarla (evita errores si PostgreSQL se reinicia).
+    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
+
+    LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO").upper()
+
+
+class TestingConfig(Config):
+    """Configuración para pytest: base de datos SQLite en memoria."""
+
+    TESTING = True
+    SECRET_KEY = "clave-solo-para-pruebas"
+    SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SQLALCHEMY_ENGINE_OPTIONS = {}
+    LOG_LEVEL = "WARNING"
