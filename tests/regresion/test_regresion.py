@@ -1,0 +1,100 @@
+"""Pruebas de regresión.
+
+Una prueba de regresión protege un comportamiento que ya funciona (o un error
+que ya se corrigió) para que un cambio futuro no lo rompa sin que nos demos
+cuenta. Cada prueba explica qué protege.
+
+Se ejecutan solas con:  pytest -m regresion
+"""
+
+from datetime import timedelta
+
+import pytest
+
+from app.consultas import calcular_estadisticas
+
+pytestmark = pytest.mark.regresion
+
+
+def test_tarea_completada_con_fecha_pasada_no_cuenta_como_vencida(client, crear_tarea, hoy):
+    """Regla de negocio: completar una tarea atrasada la saca de 'vencidas'."""
+    crear_tarea(estado="completada", fecha_limite=hoy - timedelta(days=30))
+    assert calcular_estadisticas(hoy)["vencidas"] == 0
+    assert client.get("/api/tasks?vencidas=true").get_json() == []
+
+
+def test_tarea_que_vence_hoy_no_esta_vencida(crear_tarea, hoy):
+    """Caso borde: la fecha límite es el propio día, todavía hay tiempo."""
+    tarea = crear_tarea(fecha_limite=hoy)
+    assert tarea.esta_vencida(hoy) is False
+
+
+def test_estadisticas_sin_tareas_no_divide_por_cero(app):
+    """Sin tareas el porcentaje debe ser 0 y no lanzar ZeroDivisionError."""
+    stats = calcular_estadisticas()
+    assert stats["total"] == 0
+    assert stats["porcentaje_completadas"] == 0.0
+
+
+def test_pagina_estadisticas_sin_tareas_carga(client):
+    """La plantilla también calcula porcentajes: no debe fallar con total 0."""
+    assert client.get("/estadisticas").status_code == 200
+
+
+def test_patch_sin_titulo_no_borra_el_titulo(client, crear_tarea):
+    """Una actualización parcial no debe exigir ni vaciar campos no enviados."""
+    tarea = crear_tarea(titulo="Importante")
+    datos = client.patch(f"/api/tasks/{tarea.id}", json={"prioridad": "alta"}).get_json()
+    assert datos["titulo"] == "Importante"
+
+
+def test_busqueda_no_distingue_mayusculas(client, crear_tarea):
+    crear_tarea(titulo="Revisar Pipeline")
+    assert len(client.get("/api/tasks?q=pipeline").get_json()) == 1
+    assert len(client.get("/api/tasks?q=PIPELINE").get_json()) == 1
+
+
+def test_filtros_invalidos_se_ignoran_en_vez_de_fallar(client, tareas_variadas):
+    """Un valor desconocido en la URL no debe producir error 500 ni filtrar todo."""
+    respuesta = client.get("/api/tasks?estado=inexistente&prioridad=urgente")
+    assert respuesta.status_code == 200
+    assert len(respuesta.get_json()) == 4
+
+
+def test_json_conserva_tildes_y_enie(client):
+    """Las respuestas JSON muestran 'ñ' y tildes sin escapes \\uXXXX."""
+    client.post("/api/tasks", json={"titulo": "Diseño de la sustentación"})
+    crudo = client.get("/api/tasks").get_data(as_text=True)
+    assert "Diseño" in crudo
+
+
+def test_contrato_de_la_api_no_cambia(client):
+    """Clientes externos dependen de estos campos: quitar uno rompería la integración."""
+    datos = client.post("/api/tasks", json={"titulo": "Contrato"}).get_json()
+    for campo in ("id", "titulo", "descripcion", "prioridad", "estado", "fecha_limite"):
+        assert campo in datos
+    assert {"categoria", "vencida", "creada_en", "actualizada_en"} <= set(datos)
+
+
+def test_completar_redirige_a_ruta_interna(client, crear_tarea):
+    """Seguridad: antes se redirigía a request.referrer (open redirect)."""
+    tarea = crear_tarea()
+    respuesta = client.post(
+        f"/tareas/{tarea.id}/completar", headers={"Referer": "https://sitio-malicioso.example"}
+    )
+    assert respuesta.status_code == 302
+    assert respuesta.location == "/"
+
+
+def test_errores_de_la_api_siempre_en_json(client):
+    """Los clientes de la API no deben recibir HTML aunque la ruta no exista."""
+    respuesta = client.get("/api/no-existe")
+    assert respuesta.status_code == 404
+    assert respuesta.is_json
+
+
+def test_categoria_se_normaliza_para_no_duplicar_filtros(client):
+    """'Trabajo' y 'trabajo ' deben ser la misma categoría."""
+    client.post("/api/tasks", json={"titulo": "a", "categoria": "Trabajo"})
+    client.post("/api/tasks", json={"titulo": "b", "categoria": "trabajo "})
+    assert len(client.get("/api/tasks?categoria=trabajo").get_json()) == 2
