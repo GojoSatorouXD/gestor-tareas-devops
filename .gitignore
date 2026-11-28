@@ -36,3 +36,9 @@ instance/
 .idea/
 Thumbs.db
 .DS_Store
+
+# --- Documentos privados del curso (enunciado PDF) ---
+docs/
+
+# --- Configuración local de herramientas ---
+.claude/
