@@ -1,0 +1,44 @@
+# Entorno completo del Gestor de Tareas.
+#   docker compose up --build      -> construye la imagen localmente y levanta todo
+#   docker compose pull app && docker compose up -d   -> usa la imagen publicada en GHCR
+#
+# Los valores se pueden sobrescribir con un archivo .env (ver .env.example).
+
+name: gestor-tareas
+
+services:
+  app:
+    image: ghcr.io/gojosatorouxd/gestor-tareas-devops:latest
+    build: .
+    container_name: gestor-app
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-gestor}:${POSTGRES_PASSWORD:-gestor_local}@db:5432/${POSTGRES_DB:-gestor}
+      SECRET_KEY: ${SECRET_KEY:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    depends_on:
+      db:
+        # La app espera a que PostgreSQL acepte conexiones antes de arrancar.
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    container_name: gestor-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gestor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gestor_local}
+      POSTGRES_DB: ${POSTGRES_DB:-gestor}
+    volumes:
+      # Volumen con nombre: los datos sobreviven a "docker compose down".
+      - datos-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  datos-postgres:
