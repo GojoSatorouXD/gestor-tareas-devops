@@ -17,6 +17,6 @@ def health():
     try:
         db.session.execute(text("SELECT 1"))
         return jsonify(status="ok", database="ok"), 200
-    except Exception:  # noqa: BLE001 - cualquier fallo de BD significa "no saludable"
+    except Exception:  # cualquier fallo de BD significa "no saludable"
         log.exception("Health check: la base de datos no responde")
         return jsonify(status="error", database="no disponible"), 503

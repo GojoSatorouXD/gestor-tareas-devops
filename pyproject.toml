@@ -1,0 +1,27 @@
+# Configuración de herramientas de calidad (pytest, cobertura y ruff).
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+markers = [
+    "regresion: pruebas de regresión que protegen errores ya corregidos o comportamientos acordados",
+]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+# El CI falla si la cobertura baja de este porcentaje.
+fail_under = 85
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/W: estilo PEP 8, F: errores (variables sin usar, imports), I: orden de imports,
+# B: bugs comunes (bugbear), UP: sintaxis moderna de Python.
+select = ["E", "F", "W", "I", "B", "UP"]

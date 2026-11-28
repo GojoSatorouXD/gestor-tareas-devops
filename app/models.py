@@ -1,6 +1,6 @@
 """Modelo de datos: la tabla de tareas."""
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from .extensions import db
 
@@ -16,7 +16,7 @@ ETIQUETAS_ESTADO = {
 
 
 def _ahora():
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class Task(db.Model):
