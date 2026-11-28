@@ -1,0 +1,38 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# --- Entornos virtuales ---
+.venv/
+venv/
+env/
+
+# --- Variables de entorno (NUNCA subir secretos) ---
+.env
+.env.*
+!.env.example
+
+# --- Pruebas y cobertura ---
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# --- Linters ---
+.ruff_cache/
+
+# --- Bases de datos locales ---
+*.db
+*.sqlite3
+instance/
+
+# --- Editores y sistema operativo ---
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
