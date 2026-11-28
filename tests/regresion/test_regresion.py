@@ -98,3 +98,20 @@ def test_categoria_se_normaliza_para_no_duplicar_filtros(client):
     client.post("/api/tasks", json={"titulo": "a", "categoria": "Trabajo"})
     client.post("/api/tasks", json={"titulo": "b", "categoria": "trabajo "})
     assert len(client.get("/api/tasks?categoria=trabajo").get_json()) == 2
+
+
+def test_arranque_fuera_de_modo_pruebas_registra_inicio(caplog):
+    """Error real encontrado al levantar Docker: el log de inicio usaba db.engine
+    fuera del contexto de la aplicación y Gunicorn no podía arrancar."""
+    from app import create_app
+    from app.config import TestingConfig
+    from app.extensions import db
+
+    class ConfigProduccionSimulada(TestingConfig):
+        TESTING = False
+
+    with caplog.at_level("INFO", logger="gestor"):
+        aplicacion = create_app(ConfigProduccionSimulada)
+    assert "Aplicación iniciada (base de datos: sqlite)" in caplog.text
+    with aplicacion.app_context():
+        db.engine.dispose()
