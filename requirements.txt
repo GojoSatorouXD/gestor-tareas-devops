@@ -1,0 +1,6 @@
+# Dependencias de producción (versiones fijas para builds reproducibles)
+Flask==3.1.2
+Flask-SQLAlchemy==3.1.1
+SQLAlchemy==2.0.44
+psycopg2-binary==2.9.11
+python-dotenv==1.2.1
