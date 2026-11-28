@@ -2,7 +2,8 @@
 
 | Método | Ruta              | Acción                      |
 |--------|-------------------|-----------------------------|
-| GET    | /api/tasks        | Listar tareas               |
+| GET    | /api/tasks        | Listar tareas (con filtros) |
+| GET    | /api/tasks/estadisticas | Estadísticas          |
 | POST   | /api/tasks        | Crear tarea                 |
 | GET    | /api/tasks/<id>   | Consultar una tarea         |
 | PUT    | /api/tasks/<id>   | Actualizar (total/parcial)  |
@@ -14,6 +15,7 @@ import logging
 
 from flask import Blueprint, jsonify, request
 
+from ..consultas import calcular_estadisticas, filtrar_tareas, filtros_desde_args
 from ..extensions import db
 from ..models import Task
 from ..validacion import validar_tarea
@@ -30,8 +32,14 @@ def _json_del_body():
 
 @bp.get("")
 def listar():
-    tareas = Task.query.order_by(Task.creada_en.desc(), Task.id.desc()).all()
+    """Lista tareas. Filtros opcionales: ?estado= &prioridad= &categoria= &q= &vencidas=true"""
+    tareas = filtrar_tareas(**filtros_desde_args(request.args))
     return jsonify([t.to_dict() for t in tareas])
+
+
+@bp.get("/estadisticas")
+def estadisticas():
+    return jsonify(calcular_estadisticas())
 
 
 @bp.post("")
