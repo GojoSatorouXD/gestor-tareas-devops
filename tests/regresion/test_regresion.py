@@ -115,3 +115,23 @@ def test_arranque_fuera_de_modo_pruebas_registra_inicio(caplog):
     assert "Aplicación iniciada (base de datos: sqlite)" in caplog.text
     with aplicacion.app_context():
         db.engine.dispose()
+
+
+def test_log_injection_no_permite_falsificar_lineas(client, caplog):
+    """Seguridad (CodeQL py/log-injection): un salto de línea en la URL (%0A) no debe
+    crear una línea nueva en el log que parezca un evento real."""
+    import logging
+
+    with caplog.at_level(logging.INFO, logger="gestor.peticiones"):
+        client.get("/api/tasks/1%0A2026-01-01 | INFO | gestor | Login de admin")
+    mensajes = [r.getMessage() for r in caplog.records if r.name == "gestor.peticiones"]
+    assert mensajes
+    assert all("\n" not in m for m in mensajes)
+    assert any(r"\n2026-01-01" in m for m in mensajes)
+
+
+def test_limpiar_para_log_escapa_saltos_de_linea():
+    from app.registro import limpiar_para_log
+
+    assert limpiar_para_log("a\r\nb") == r"a\r\nb"
+    assert limpiar_para_log(None) == "None"

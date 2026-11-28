@@ -5,7 +5,7 @@ las imágenes en esta carpeta con el nombre indicado y marcar la casilla.
 
 | ✔ | Archivo | Qué debe verse | Dónde obtenerla |
 |---|---------|----------------|-----------------|
-| ☐ | `01-pruebas-local.png` | `pytest --cov=app` con 110 pruebas en verde y cobertura ~99 % | Terminal |
+| ☐ | `01-pruebas-local.png` | `pytest --cov=app` con 112 pruebas en verde y cobertura ~99 % | Terminal |
 | ☐ | `02-pruebas-regresion.png` | `pytest -m regresion -v` | Terminal |
 | ☐ | `03-ci-verde.png` | Ejecución del workflow **CI/CD** en `main` con los 4 jobs en verde | Actions → CI/CD |
 | ☐ | `04-ci-rojo.png` | Un PR con pruebas fallando y el job de publicación *skipped* | Actions (demo del guion, paso 4) |

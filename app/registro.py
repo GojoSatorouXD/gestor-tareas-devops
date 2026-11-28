@@ -15,6 +15,15 @@ import sys
 FORMATO = "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
 
 
+def limpiar_para_log(valor):
+    """Escapa los saltos de línea de un dato que viene del usuario antes de registrarlo.
+
+    Sin esto, una URL como /api%0A2026-01-01 | INFO | ... permitiría escribir líneas
+    falsas en el log ("log injection", hallazgo py/log-injection de CodeQL).
+    """
+    return str(valor).replace("\r", "\\r").replace("\n", "\\n")
+
+
 def configurar_logs(nivel="INFO"):
     """Configura el logger raíz una sola vez y devuelve el logger de la app."""
     raiz = logging.getLogger()

@@ -76,7 +76,7 @@
 ## 3. Pruebas automatizadas — *José Luis* (2 min)
 
 ```bash
-pytest --cov=app --cov-report=term-missing   # 110 pruebas, cobertura ~99 %
+pytest --cov=app --cov-report=term-missing   # 112 pruebas, cobertura ~99 %
 pytest -m regresion -v                       # solo las de regresión
 ruff check .                                 # lint
 ```

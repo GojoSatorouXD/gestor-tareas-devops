@@ -24,6 +24,7 @@ from flask import Blueprint, Response, g, request
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 
 from .consultas import calcular_estadisticas
+from .registro import limpiar_para_log
 
 log = logging.getLogger("gestor.peticiones")
 
@@ -97,11 +98,11 @@ def _despues_de_peticion(respuesta):
     log.log(
         nivel,
         "%s %s -> %s (%.1f ms) ip=%s",
-        metodo,
-        request.full_path.rstrip("?"),
+        limpiar_para_log(metodo),
+        limpiar_para_log(request.full_path.rstrip("?")),
         codigo,
         duracion * 1000,
-        request.remote_addr,
+        limpiar_para_log(request.remote_addr),
     )
     return respuesta
 
