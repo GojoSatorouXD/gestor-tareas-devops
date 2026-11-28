@@ -39,9 +39,11 @@ def create_app(config_class=Config):
         # Crea las tablas si no existen. Para un proyecto de este tamaño es más
         # simple que usar migraciones (Alembic).
         db.create_all()
+        # db.engine necesita el contexto de la aplicación: por eso va dentro del "with".
+        motor = db.engine.url.get_backend_name()
 
     if not app.testing:
-        log.info("Aplicación iniciada (base de datos: %s)", db.engine.url.get_backend_name())
+        log.info("Aplicación iniciada (base de datos: %s)", motor)
         atexit.register(lambda: logging.getLogger("gestor").info("Aplicación detenida"))
 
     return app

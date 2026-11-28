@@ -1,0 +1,23 @@
+# Archivos que NO se copian al contexto de construcción de Docker
+.git
+.github
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.coverage
+htmlcov
+coverage.xml
+instance
+*.db
+.env
+.env.*
+!.env.example
+docs
+.claude
+tests
+monitoreo
+scripts
+*.md
