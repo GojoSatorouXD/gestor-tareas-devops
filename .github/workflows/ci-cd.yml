@@ -1,0 +1,89 @@
+# Pipeline de Integración y Entrega Continua.
+#
+#   lint ─┐
+#         ├─> build-y-publicar (prueba de humo con PostgreSQL -> push a GHCR)
+#  pruebas┘
+#
+# - En Pull Requests: lint + pruebas + build y prueba de humo (NO publica).
+# - En push a main:  todo lo anterior y, SOLO si todo pasó, publica la imagen en
+#   GHCR con las etiquetas "latest" y "sha-<commit>".
+
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Permisos mínimos por defecto; cada job pide solo lo que necesita.
+permissions:
+  contents: read
+
+# Si llega un push nuevo a la misma rama, se cancela la ejecución anterior.
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Instalar dependencias
+        run: pip install -r requirements-dev.txt
+
+      - name: Revisar estilo y errores
+        run: ruff check . --output-format=github
+
+      - name: Revisar formato
+        run: ruff format --check .
+
+  pruebas:
+    name: Pruebas (pytest + cobertura)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Instalar dependencias
+        run: pip install -r requirements-dev.txt
+
+      - name: Ejecutar pruebas unitarias, de integración y de regresión
+        run: >
+          pytest --cov=app --cov-report=term-missing --cov-report=xml
+          --junitxml=reporte-pruebas.xml
+
+      - name: Resumen de cobertura en la ejecución
+        if: always()
+        run: |
+          echo "## Resultado de las pruebas" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          coverage report >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar reportes como artefacto
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reportes-pruebas
+          path: |
+            coverage.xml
+            reporte-pruebas.xml
