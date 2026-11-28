@@ -21,6 +21,8 @@ def app():
         yield aplicacion
         db.session.remove()
         db.drop_all()
+        # Cierra las conexiones para no dejar recursos abiertos entre pruebas.
+        db.engine.dispose()
 
 
 @pytest.fixture
