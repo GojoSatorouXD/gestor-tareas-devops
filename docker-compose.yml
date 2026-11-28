@@ -8,7 +8,8 @@ name: gestor-tareas
 
 services:
   app:
-    image: ghcr.io/gojosatorouxd/gestor-tareas-devops:latest
+    # IMAGEN_APP permite usar otra etiqueta (el CI la usa para probar la imagen recién construida).
+    image: ${IMAGEN_APP:-ghcr.io/gojosatorouxd/gestor-tareas-devops:latest}
     build: .
     container_name: gestor-app
     ports:
