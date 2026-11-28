@@ -12,6 +12,7 @@ from ..consultas import (
     filtros_desde_args,
 )
 from ..extensions import db
+from ..metricas import registrar_cambio_estado, registrar_creacion, registrar_eliminacion
 from ..models import ESTADOS, ETIQUETAS_ESTADO, PRIORIDADES, Task
 from ..validacion import validar_tarea
 
@@ -57,6 +58,7 @@ def nueva():
             tarea = Task(**limpios)
             db.session.add(tarea)
             db.session.commit()
+            registrar_creacion()
             log.info("Tarea creada id=%s titulo=%r (web)", tarea.id, tarea.titulo)
             flash(f"Tarea «{tarea.titulo}» creada.", "exito")
             return redirect(url_for("web.inicio"))
@@ -80,9 +82,11 @@ def editar(tarea_id):
         datos = _datos_formulario()
         limpios, errores = validar_tarea(datos)
         if not errores:
+            estado_anterior = tarea.estado
             for campo, valor in limpios.items():
                 setattr(tarea, campo, valor)
             db.session.commit()
+            registrar_cambio_estado(estado_anterior, tarea.estado)
             log.info("Tarea actualizada id=%s (web)", tarea.id)
             flash("Cambios guardados.", "exito")
             return redirect(url_for("web.inicio"))
@@ -103,8 +107,10 @@ def editar(tarea_id):
 @bp.post("/tareas/<int:tarea_id>/completar")
 def completar(tarea_id):
     tarea = db.get_or_404(Task, tarea_id)
+    estado_anterior = tarea.estado
     tarea.estado = "completada"
     db.session.commit()
+    registrar_cambio_estado(estado_anterior, tarea.estado)
     log.info("Tarea completada id=%s (web)", tarea.id)
     flash(f"Tarea «{tarea.titulo}» completada.", "exito")
     # Se redirige a una ruta interna fija (no a request.referrer) para evitar
@@ -117,6 +123,7 @@ def eliminar(tarea_id):
     tarea = db.get_or_404(Task, tarea_id)
     db.session.delete(tarea)
     db.session.commit()
+    registrar_eliminacion()
     log.info("Tarea eliminada id=%s (web)", tarea_id)
     flash("Tarea eliminada.", "info")
     return redirect(url_for("web.inicio"))

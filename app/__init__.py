@@ -33,6 +33,10 @@ def create_app(config_class=Config):
     app.register_blueprint(api_bp)
     app.register_blueprint(web_bp)
 
+    from .metricas import registrar_metricas
+
+    registrar_metricas(app)
+
     _registrar_manejadores_error(app)
 
     with app.app_context():

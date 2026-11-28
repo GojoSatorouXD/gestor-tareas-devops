@@ -1,4 +1,4 @@
-# Entorno completo del Gestor de Tareas.
+# Entorno completo del Gestor de Tareas: app + PostgreSQL + Prometheus + Grafana.
 #   docker compose up --build      -> construye la imagen localmente y levanta todo
 #   docker compose pull app && docker compose up -d   -> usa la imagen publicada en GHCR
 #
@@ -23,6 +23,13 @@ services:
         # La app espera a que PostgreSQL acepte conexiones antes de arrancar.
         condition: service_healthy
     restart: unless-stopped
+    # Gestión de logs: Docker guarda la salida de la app en archivos JSON con
+    # rotación (máx. 3 archivos de 10 MB). Se consultan con: docker compose logs app
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   db:
     image: postgres:16-alpine
@@ -41,5 +48,44 @@ services:
       retries: 10
     restart: unless-stopped
 
+  prometheus:
+    image: prom/prometheus:v3.7.3
+    container_name: gestor-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoreo/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - datos-prometheus:/prometheus
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.2.1
+    container_name: gestor-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      # Acceso de solo lectura sin login (cómodo para la demo); editar requiere admin.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/gestor-tareas.json
+      GF_USERS_DEFAULT_LANGUAGE: es-ES
+    volumes:
+      # Provisioning: datasource, dashboard y alerta se cargan solos al arrancar.
+      - ./monitoreo/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoreo/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - datos-grafana:/var/lib/grafana
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
 volumes:
   datos-postgres:
+  datos-prometheus:
+  datos-grafana:
