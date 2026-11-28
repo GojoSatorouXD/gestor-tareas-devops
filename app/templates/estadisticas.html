@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block titulo %}Estadísticas{% endblock %}
+{% block contenido %}
+<h1>Estadísticas</h1>
+
+<div class="indicadores">
+  <div class="indicador">
+    <div class="valor">{{ stats.total }}</div>
+    <div class="nombre">Tareas totales</div>
+  </div>
+  <div class="indicador exito">
+    <div class="valor">{{ stats.porcentaje_completadas }}%</div>
+    <div class="nombre">Completadas</div>
+  </div>
+  <div class="indicador">
+    <div class="valor">{{ stats.por_estado.pendiente }}</div>
+    <div class="nombre">Pendientes</div>
+  </div>
+  <div class="indicador">
+    <div class="valor">{{ stats.por_estado.en_progreso }}</div>
+    <div class="nombre">En progreso</div>
+  </div>
+  <div class="indicador alerta">
+    <div class="valor">{{ stats.vencidas }}</div>
+    <div class="nombre"><a href="{{ url_for('web.inicio', vencidas=1) }}">Vencidas</a></div>
+  </div>
+</div>
+
+<div class="tarjeta">
+  <strong>Avance general</strong>
+  <div class="barra-progreso" style="margin-top:8px">
+    <span style="width: {{ stats.porcentaje_completadas }}%"></span>
+  </div>
+</div>
+
+<div class="secciones">
+  {% for titulo, conteo, nombres in [
+        ('Por estado', stats.por_estado, etiquetas_estado),
+        ('Por prioridad', stats.por_prioridad, {}),
+        ('Por categoría', stats.por_categoria, {})] %}
+  <div class="tarjeta">
+    <strong>{{ titulo }}</strong>
+    <div class="grafico-filas" style="margin-top:10px">
+      {% for clave, cantidad in conteo.items() %}
+      <div class="grafico-fila">
+        <span>{{ nombres.get(clave, clave)|capitalize }}</span>
+        <div class="barra-progreso">
+          <span style="width: {{ (cantidad * 100 / stats.total) if stats.total else 0 }}%"></span>
+        </div>
+        <span>{{ cantidad }}</span>
+      </div>
+      {% else %}
+      <div class="descripcion">Sin datos todavía.</div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
