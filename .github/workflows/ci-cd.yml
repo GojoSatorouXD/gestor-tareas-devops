@@ -1,12 +1,15 @@
 # Pipeline de Integración y Entrega Continua.
 #
-#   lint ─┐
-#         ├─> build-y-publicar (prueba de humo con PostgreSQL -> push a GHCR)
-#  pruebas┘
+#   lint ──────┐
+#   pruebas ───┼─> build-y-publicar: build -> prueba de humo -> Trivy -> push a GHCR
+#   seguridad ─┘   (Gitleaks + Trivy dependencias)
 #
-# - En Pull Requests: lint + pruebas + build y prueba de humo (NO publica).
-# - En push a main:  todo lo anterior y, SOLO si todo pasó, publica la imagen en
+# - En Pull Requests: todo lo anterior excepto la publicación.
+# - En push a main: SOLO si todos los controles pasaron, publica la imagen en
 #   GHCR con las etiquetas "latest" y "sha-<commit>".
+#
+# Los resultados de Gitleaks y Trivy se suben en formato SARIF a la pestaña
+# Security > Code scanning del repositorio.
 
 name: CI/CD
 
@@ -28,6 +31,9 @@ concurrency:
 
 env:
   PYTHON_VERSION: "3.12"
+  # Versiones fijas de las herramientas de seguridad (se ejecutan como contenedores).
+  GITLEAKS_IMAGEN: zricethezav/gitleaks:v8.28.0
+  TRIVY_IMAGEN: aquasec/trivy:0.67.2
 
 jobs:
   lint:
@@ -88,14 +94,57 @@ jobs:
             coverage.xml
             reporte-pruebas.xml
 
+  seguridad:
+    name: Seguridad (Gitleaks + Trivy dependencias)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # para subir los SARIF a Code scanning
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # historial completo: Gitleaks revisa todos los commits
+
+      - name: Gitleaks - buscar secretos en el código y el historial
+        run: |
+          # Se ejecuta con el usuario del runner para que git confíe en el repositorio montado.
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" "$GITLEAKS_IMAGEN" git /repo \
+            --redact --verbose --no-banner \
+            --report-format sarif --report-path /repo/gitleaks.sarif
+
+      - name: Trivy - vulnerabilidades en dependencias (requirements*.txt)
+        if: always()
+        run: |
+          docker run --rm -v "$PWD:/src" "$TRIVY_IMAGEN" fs /src \
+            --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --format sarif --output /src/trivy-dependencias.sarif
+          # Falla el job si hay vulnerabilidades HIGH/CRITICAL con corrección disponible.
+          docker run --rm -v "$PWD:/src" "$TRIVY_IMAGEN" fs /src \
+            --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+
+      - name: Subir resultados de Gitleaks a Code scanning
+        if: always() && hashFiles('gitleaks.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks
+
+      - name: Subir resultados de Trivy (dependencias) a Code scanning
+        if: always() && hashFiles('trivy-dependencias.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-dependencias.sarif
+          category: trivy-dependencias
+
   build-y-publicar:
-    name: Build, prueba de humo y publicación en GHCR
-    # Solo se ejecuta si el lint y las pruebas pasaron.
-    needs: [lint, pruebas]
+    name: Build, prueba de humo, Trivy y publicación en GHCR
+    # Solo se ejecuta si el lint, las pruebas y los controles de seguridad pasaron.
+    needs: [lint, pruebas, seguridad]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      security-events: write
     steps:
       - uses: actions/checkout@v5
 
@@ -141,6 +190,29 @@ jobs:
         env:
           IMAGEN_APP: gestor-tareas:ci
         run: docker compose down -v
+
+      - name: Trivy - reporte de vulnerabilidades de la imagen
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" \
+            "$TRIVY_IMAGEN" image gestor-tareas:ci \
+            --scanners vuln --severity HIGH,CRITICAL \
+            --format sarif --output /out/trivy-imagen.sarif
+          # Tabla legible en el log del job (no bloquea).
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "$TRIVY_IMAGEN" image gestor-tareas:ci --scanners vuln --severity HIGH,CRITICAL
+
+      - name: Subir resultados de Trivy (imagen) a Code scanning
+        if: always() && hashFiles('trivy-imagen.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-imagen.sarif
+          category: trivy-imagen
+
+      - name: Trivy - bloquear publicación si hay vulnerabilidades CRITICAL corregibles
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "$TRIVY_IMAGEN" image gestor-tareas:ci \
+            --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1
 
       - name: Iniciar sesión en GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

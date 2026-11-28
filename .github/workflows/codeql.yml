@@ -1,0 +1,45 @@
+# CodeQL: análisis estático de seguridad (SAST) del código fuente.
+# Busca patrones peligrosos como inyección SQL, XSS, redirecciones abiertas o
+# uso inseguro de funciones. Los hallazgos aparecen en Security > Code scanning.
+
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Todos los lunes a las 06:00 UTC, por si aparecen reglas nuevas.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analizar:
+    name: Analizar (${{ matrix.lenguaje }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # python: el código de la app; actions: los propios workflows de GitHub Actions.
+        lenguaje: [python, actions]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Inicializar CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.lenguaje }}
+          queries: security-extended
+
+      - name: Ejecutar el análisis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.lenguaje }}"
