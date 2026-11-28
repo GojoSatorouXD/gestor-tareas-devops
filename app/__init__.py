@@ -12,7 +12,7 @@ from flask import Flask, jsonify, render_template, request
 
 from .config import Config
 from .extensions import db
-from .registro import configurar_logs
+from .registro import configurar_logs, limpiar_para_log
 
 
 def create_app(config_class=Config):
@@ -90,8 +90,8 @@ def _registrar_manejadores_error(app):
         causa = getattr(error, "original_exception", None) or error
         logging.getLogger("gestor").error(
             "Error interno del servidor en %s: %s: %s",
-            request.path,
+            limpiar_para_log(request.path),
             type(causa).__name__,
-            causa,
+            limpiar_para_log(causa),
         )
         return _respuesta_error(500, "Error interno del servidor")
