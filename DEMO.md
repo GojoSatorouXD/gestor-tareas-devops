@@ -132,11 +132,11 @@ git push
 ```bash
 git checkout main && git checkout -b demo/secreto
 ```
-Crear `app/config_secreta.py` con un token **falso**:
-```python
-API_TOKEN_PAGOS = "pk9Xv2LmQ7zRt4Wn8JbH3sDcE6gUa1Fy"
-```
+Crear `app/config_secreta.py` con un token **falso** generado al azar (el guion no
+incluye el token escrito: si lo tuviera, Gitleaks marcaría este mismo archivo):
 ```bash
+python -c "import secrets; print(f'API_TOKEN_PAGOS = \"{secrets.token_hex(16)}\"')" > app/config_secreta.py
+cat app/config_secreta.py
 git add . && git commit -m "Demo: token falso"
 git push -u origin demo/secreto
 gh pr create --title "Demo: secreto expuesto" --body "Gitleaks debe detectarlo"
