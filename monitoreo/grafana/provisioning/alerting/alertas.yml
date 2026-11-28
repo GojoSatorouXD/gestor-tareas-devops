@@ -1,0 +1,59 @@
+# Regla de alerta provisionada: se dispara si más del 5 % de las peticiones
+# terminan en error 5xx durante al menos 30 segundos.
+# Se ve en Grafana: Alerting -> Alert rules (estado Normal / Pending / Firing).
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: gestor-tareas
+    folder: Gestor de Tareas
+    interval: 10s
+    rules:
+      - uid: tasa-errores-5xx
+        title: Tasa de errores 5xx alta
+        condition: C
+        data:
+          # A: porcentaje de respuestas 5xx en el último minuto (sin contar /metrics)
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                100 * (sum(rate(gestor_http_errores_total{codigo=~"5..",ruta!="/metrics"}[1m])) or vector(0))
+                / clamp_min(sum(rate(gestor_http_peticiones_total{ruta!="/metrics"}[1m])), 0.001)
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+          # B: último valor de la serie
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          # C: condición -> mayor que 5 %
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [5]
+        for: 30s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severidad: critica
+          servicio: gestor-tareas
+        annotations:
+          summary: Más del 5 % de las peticiones están fallando con error 5xx
+          description: >-
+            La tasa de errores 5xx es {{ printf "%.1f" $values.B.Value }} %.
+            Revisar los logs con: docker compose logs app
