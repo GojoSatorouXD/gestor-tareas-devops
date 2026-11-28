@@ -25,8 +25,12 @@
 4. **DevSecOps** en el pipeline: **Gitleaks** (secretos), **Trivy** (vulnerabilidades de imagen),
    **CodeQL** (análisis de código), **Dependabot** (dependencias).
 5. **Observabilidad**: `/metrics` (Prometheus) con peticiones, latencia, errores HTTP y métricas de negocio
-   (tareas creadas, completadas, pendientes, vencidas). Prometheus recolectando; Grafana con datasource
-   y dashboard **provisionados** automáticamente.
+   (tareas creadas, completadas, pendientes, vencidas). Prometheus recolectando; Grafana con datasource,
+   dashboard y una **alerta de tasa de errores**, todo **provisionado** automáticamente.
+6. **Logs** (sección 3.7 del PDF): registro de eventos con fecha/hora, nivel y descripción; inicio y cierre
+   del servicio, cada petición recibida, errores y excepciones. Se consultan con `docker compose logs app`.
+7. **Entregables del PDF**: repo, README (propósito, arquitectura, tecnologías, pasos), **evidencias**
+   (capturas de pruebas, CI/CD, imagen publicada, análisis de seguridad, logs y Grafana) e imagen en GHCR.
 - Todo levanta con **un solo `docker compose up`**: app + PostgreSQL + Prometheus + Grafana.
 - Prácticas: Git con ramas por funcionalidad + Pull Requests, Docker, Docker Compose, README completo.
 
@@ -49,14 +53,23 @@
 
 - Antes de **cada** commit: configurar la identidad de quien le toca la etapa
   (`git config user.name "..."` y `git config user.email "..."`) y verificar con `git config user.name`.
-- Quien hace la etapa **abre el PR**; el otro integrante lo **aprueba y fusiona**.
-- Claude debe avisar cuándo cambiar de cuenta en `gh` (`gh auth switch`) para abrir, aprobar o fusionar PRs.
+- Los PRs se abren y fusionan desde la cuenta `GojoSatorouXD` (ver reglas de trabajo).
 - Repositorio remoto: `gestor-tareas-devops` (público).
 
 ## Reglas de trabajo (OBLIGATORIAS para Claude)
-- **NO** hacer `git push`, **NO** crear repos remotos, **NO** fusionar PRs sin confirmación explícita.
+- **Modo autónomo (desde el 28/11/2026):** Claude construye las etapas 1 a 9 sin pedir confirmación.
+  Está autorizado a hacer push, abrir PRs y fusionarlos **solo dentro de este repo**.
+- Todo lo de GitHub (push, PRs, merges) se hace con la cuenta `GojoSatorouXD` (única sesión en `gh`).
+  No intentar iniciar sesión con la cuenta de José Luis.
+- Los **commits** se reparten cerca de 50/50 usando la identidad de Git del dueño de cada etapa
+  (configurada solo en este repo y verificada antes de cada commit).
+- PRs se fusionan con **merge commit** (no squash) para conservar los commits de cada autor.
+- Desde la etapa 5, el CI debe estar en verde antes de fusionar.
+- **Sin atribución automática:** no agregar `Co-Authored-By: Claude` ni "Generated with Claude Code" en
+  commits, PRs ni archivos (desactivado en `.claude/settings.json`, que no se sube al repo).
+- `docs/` (enunciado en PDF) y `.claude/` están en `.gitignore`.
+- **No** hacer force push (el único autorizado fue para limpiar el commit inicial).
 - Una **rama y un PR por etapa**. Commits pequeños, mensajes claros en español.
-- Antes de commitear, confirmar con qué identidad (Juan o Joseluis) va el commit.
 - Al terminar cada etapa, entregar: **qué se hizo, cómo probarlo y qué podría preguntar la profe**.
 - Explicar cada decisión técnica en español, pensando en que se debe defender en la sustentación.
 - Preferir soluciones simples y explicables sobre soluciones "ingeniosas".
@@ -65,15 +78,15 @@
 | # | Rama | Contenido | Requisito |
 |---|------|-----------|-----------|
 | 0 | `main` (commit inicial) | git init, .gitignore, CLAUDE.md, README base | Git |
-| 1 | `feature/app-base` | factory Flask, config, modelo Task, CRUD API `/api/tasks`, `/health` | 1 |
+| 1 | `feature/app-base` | factory Flask, config, modelo Task, CRUD API `/api/tasks`, `/health`, logging base | 1, 6 |
 | 2 | `feature/vistas-web` | vistas Jinja, filtros/búsqueda, vencidas, estadísticas | 1 |
 | 3 | `feature/pruebas` | suite unitaria + regresión, cobertura, ruff | 2 |
 | 4 | `feature/docker` | Dockerfile (Gunicorn, usuario no-root), compose app+Postgres | Docker |
 | 5 | `feature/ci-cd` | GitHub Actions: lint, tests, build, push GHCR (latest + sha) | 3 |
 | 6 | `feature/devsecops` | Gitleaks, Trivy, CodeQL, Dependabot | 4 |
-| 7 | `feature/observabilidad` | `/metrics`, Prometheus, Grafana provisionado | 5 |
+| 7 | `feature/observabilidad` | `/metrics`, logs por petición, Prometheus, Grafana provisionado + alerta | 5, 6 |
 | 8 | `feature/demo` | script de tráfico, `/demo/*` con DEMO_MODE, DEMO.md | Extras |
-| 9 | `docs/readme-final` | README completo, diagrama, ensayo de sustentación | Docs |
+| 9 | `docs/readme-final` | README completo, diagrama, carpeta `evidencias/`, ensayo de sustentación | Docs, 7 |
 
 ## Comandos útiles (se irán completando)
 - Pruebas: `pytest --cov=app --cov-report=term-missing`
