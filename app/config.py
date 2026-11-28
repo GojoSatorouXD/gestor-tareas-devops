@@ -24,9 +24,6 @@ class Config:
 
     LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO").upper()
 
-    # Para que las respuestas JSON muestren tildes y ñ tal cual.
-    JSON_AS_ASCII = False
-
 
 class TestingConfig(Config):
     """Configuración para pytest: base de datos SQLite en memoria."""
