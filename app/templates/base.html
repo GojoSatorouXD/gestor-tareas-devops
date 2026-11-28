@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Gestor de Tareas{% endblock %} · Gestor de Tareas</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='estilos.css') }}">
+</head>
+<body>
+  <header class="barra">
+    <a class="marca" href="{{ url_for('web.inicio') }}">✔ Gestor de Tareas</a>
+    <nav>
+      <a href="{{ url_for('web.inicio') }}" class="{{ 'activo' if request.endpoint == 'web.inicio' }}">Tareas</a>
+      <a href="{{ url_for('web.nueva') }}" class="{{ 'activo' if request.endpoint == 'web.nueva' }}">Nueva tarea</a>
+      <a href="{{ url_for('web.estadisticas') }}" class="{{ 'activo' if request.endpoint == 'web.estadisticas' }}">Estadísticas</a>
+    </nav>
+  </header>
+
+  <main class="contenedor">
+    {% with mensajes = get_flashed_messages(with_categories=true) %}
+      {% for categoria, mensaje in mensajes %}
+        <div class="aviso aviso-{{ categoria }}">{{ mensaje }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    {% block contenido %}{% endblock %}
+  </main>
+
+  <footer class="pie">
+    Trabajo final DevOps · UNIAJC · <a href="{{ url_for('salud.health') }}">/health</a> · <a href="{{ url_for('api.listar') }}">API</a>
+  </footer>
+</body>
+</html>
