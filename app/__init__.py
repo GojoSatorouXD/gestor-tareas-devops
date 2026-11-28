@@ -37,6 +37,14 @@ def create_app(config_class=Config):
 
     registrar_metricas(app)
 
+    # Endpoints para simular incidentes en la demo: SOLO existen con DEMO_MODE=true.
+    # En producción ni siquiera se registran (responden 404).
+    if app.config["DEMO_MODE"]:
+        from .rutas.demo import bp as demo_bp
+
+        app.register_blueprint(demo_bp)
+        log.warning("DEMO_MODE activo: endpoints /demo/error y /demo/lento habilitados")
+
     _registrar_manejadores_error(app)
 
     with app.app_context():
