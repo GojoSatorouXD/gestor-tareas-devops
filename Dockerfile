@@ -21,8 +21,13 @@ LABEL org.opencontainers.image.title="gestor-tareas" \
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-# Usuario sin privilegios: si alguien compromete la app, no es root en el contenedor.
-RUN useradd --create-home --uid 10001 appuser
+# Parches de seguridad del sistema operativo (Trivy reportaba paquetes con
+# corrección disponible) y usuario sin privilegios: si alguien compromete la app,
+# no es root en el contenedor.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 10001 appuser
 
 WORKDIR /app
 COPY --from=builder /install /usr/local
