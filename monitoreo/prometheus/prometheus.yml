@@ -1,0 +1,16 @@
+# Prometheus: recolecta (scrape) las métricas de la app cada 5 segundos.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  # La propia app: GET http://app:8000/metrics (nombre del servicio en docker compose).
+  - job_name: gestor-app
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["app:8000"]
+
+  # Prometheus también se monitorea a sí mismo.
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
