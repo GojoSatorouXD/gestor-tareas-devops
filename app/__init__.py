@@ -8,7 +8,7 @@ para producción (PostgreSQL) sin cambiar el código.
 import atexit
 import logging
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, render_template, request
 
 from .config import Config
 from .extensions import db
@@ -27,9 +27,11 @@ def create_app(config_class=Config):
 
     from .rutas.api import bp as api_bp
     from .rutas.salud import bp as salud_bp
+    from .rutas.web import bp as web_bp
 
     app.register_blueprint(salud_bp)
     app.register_blueprint(api_bp)
+    app.register_blueprint(web_bp)
 
     _registrar_manejadores_error(app)
 
@@ -45,18 +47,30 @@ def create_app(config_class=Config):
     return app
 
 
+def _es_peticion_json():
+    """True si la petición es para la API o un endpoint técnico (no para el navegador)."""
+    return request.path.startswith(("/api", "/health", "/demo"))
+
+
+def _respuesta_error(codigo, mensaje):
+    """JSON para la API; página HTML para las vistas web."""
+    if _es_peticion_json():
+        return jsonify(error=mensaje), codigo
+    return render_template("error.html", codigo=codigo, mensaje=mensaje), codigo
+
+
 def _registrar_manejadores_error(app):
-    """Errores en JSON para la API y registro de excepciones en los logs."""
+    """Errores en JSON (API) o HTML (web) y registro de excepciones en los logs."""
 
     @app.errorhandler(404)
     def no_encontrado(error):
-        return jsonify(error="Recurso no encontrado"), 404
+        return _respuesta_error(404, "Recurso no encontrado")
 
     @app.errorhandler(405)
     def metodo_no_permitido(error):
-        return jsonify(error="Método no permitido"), 405
+        return _respuesta_error(405, "Método no permitido")
 
     @app.errorhandler(500)
     def error_interno(error):
         logging.getLogger("gestor").error("Error interno del servidor: %s", error)
-        return jsonify(error="Error interno del servidor"), 500
+        return _respuesta_error(500, "Error interno del servidor")

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block titulo %}{{ 'Editar tarea' if tarea else 'Nueva tarea' }}{% endblock %}
+{% block contenido %}
+<h1>{{ 'Editar tarea' if tarea else 'Nueva tarea' }}</h1>
+
+<form class="tarjeta" method="post">
+  <div class="campo">
+    <label for="titulo">Título *</label>
+    <input id="titulo" name="titulo" maxlength="120" required value="{{ datos.titulo or '' }}">
+    {% if errores.titulo %}<div class="error">{{ errores.titulo }}</div>{% endif %}
+  </div>
+
+  <div class="campo">
+    <label for="descripcion">Descripción</label>
+    <textarea id="descripcion" name="descripcion">{{ datos.descripcion or '' }}</textarea>
+  </div>
+
+  <div class="fila">
+    <div class="campo">
+      <label for="prioridad">Prioridad</label>
+      <select id="prioridad" name="prioridad">
+        {% for p in prioridades %}
+          <option value="{{ p }}" {{ 'selected' if (datos.prioridad or 'media') == p }}>{{ p|capitalize }}</option>
+        {% endfor %}
+      </select>
+      {% if errores.prioridad %}<div class="error">{{ errores.prioridad }}</div>{% endif %}
+    </div>
+
+    <div class="campo">
+      <label for="estado">Estado</label>
+      <select id="estado" name="estado">
+        {% for e in estados %}
+          <option value="{{ e }}" {{ 'selected' if (datos.estado or 'pendiente') == e }}>{{ etiquetas_estado[e] }}</option>
+        {% endfor %}
+      </select>
+      {% if errores.estado %}<div class="error">{{ errores.estado }}</div>{% endif %}
+    </div>
+
+    <div class="campo">
+      <label for="fecha_limite">Fecha límite</label>
+      <input id="fecha_limite" name="fecha_limite" type="date" value="{{ datos.fecha_limite or '' }}">
+      {% if errores.fecha_limite %}<div class="error">{{ errores.fecha_limite }}</div>{% endif %}
+    </div>
+
+    <div class="campo">
+      <label for="categoria">Categoría</label>
+      <input id="categoria" name="categoria" list="lista-categorias" maxlength="50"
+             placeholder="trabajo, estudio, casa..." value="{{ datos.categoria or '' }}">
+      <datalist id="lista-categorias">
+        {% for c in categorias %}<option value="{{ c }}">{% endfor %}
+      </datalist>
+      {% if errores.categoria %}<div class="error">{{ errores.categoria }}</div>{% endif %}
+    </div>
+  </div>
+
+  <div class="acciones">
+    <button class="boton" type="submit">{{ 'Guardar cambios' if tarea else 'Crear tarea' }}</button>
+    <a class="boton boton-sec" href="{{ url_for('web.inicio') }}">Cancelar</a>
+  </div>
+</form>
+{% endblock %}
