@@ -18,6 +18,8 @@ threads = int(os.environ.get("GUNICORN_THREADS", "4"))
 timeout = 60
 
 # Logs a la salida estándar para que Docker los recoja.
-accesslog = "-"
+# El access log de Gunicorn se desactiva porque la app ya registra cada petición
+# (método, ruta, código, duración e IP) con el formato común de logs.
+accesslog = None
 errorlog = "-"
 loglevel = os.environ.get("LOG_LEVEL", "info").lower()
