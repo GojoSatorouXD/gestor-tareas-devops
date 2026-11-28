@@ -18,6 +18,8 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-gestor}:${POSTGRES_PASSWORD:-gestor_local}@db:5432/${POSTGRES_DB:-gestor}
       SECRET_KEY: ${SECRET_KEY:-}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # true habilita /demo/error y /demo/lento (solo para la sustentación).
+      DEMO_MODE: ${DEMO_MODE:-false}
     depends_on:
       db:
         # La app espera a que PostgreSQL acepte conexiones antes de arrancar.
