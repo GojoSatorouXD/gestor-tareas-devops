@@ -175,7 +175,7 @@ jobs:
         env:
           IMAGEN_APP: gestor-tareas:ci
         run: |
-          docker compose up -d --no-build
+          docker compose up -d --no-build app db
           for i in $(seq 1 30); do
             estado=$(docker inspect -f '{{.State.Health.Status}}' gestor-app)
             [ "$estado" = "healthy" ] && break
