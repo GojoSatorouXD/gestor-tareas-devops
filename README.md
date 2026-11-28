@@ -233,13 +233,13 @@ flask --app wsgi run --debug       # http://localhost:5000 (usa SQLite local)
 
 ## 5. Pruebas automatizadas
 
-**110 pruebas** con **pytest**, con **~99 % de cobertura**. El mínimo exigido es 85 %: si la cobertura baja de ahí, el CI falla.
+**112 pruebas** con **pytest**, con **~99 % de cobertura**. El mínimo exigido es 85 %: si la cobertura baja de ahí, el CI falla.
 
 | Tipo | Carpeta | Qué verifica |
 |------|---------|--------------|
 | Unitarias | `tests/unitarias/` | Modelo (`esta_vencida`, `to_dict`), validación, filtros, estadísticas, configuración y formato de logs, cada pieza por separado |
 | Integración | `tests/integracion/` | API REST y vistas web de punta a punta (HTTP → BD → respuesta), `/health`, `/metrics`, logs por petición, endpoints de demo |
-| Regresión | `tests/regresion/` | 13 pruebas marcadas con `@pytest.mark.regresion` que protegen reglas de negocio y **errores ya corregidos** (por ejemplo, el fallo de arranque que encontramos al levantar Docker, o el *open redirect*) |
+| Regresión | `tests/regresion/` | 15 pruebas marcadas con `@pytest.mark.regresion` que protegen reglas de negocio y **errores ya corregidos** (por ejemplo, el fallo de arranque que encontramos al levantar Docker, el *open redirect* o la *log injection*) |
 
 ```bash
 pip install -r requirements-dev.txt
@@ -306,6 +306,8 @@ Los resultados de Gitleaks, Trivy y CodeQL se ven en **Security → Code scannin
 3. **Dependabot:** alertas en `pytest` y `python-dotenv` → se fusionaron los PRs de actualización después de pasar el CI.
 4. **Gitleaks:** detectó un token *falso* que estaba escrito en el guion de la demo → el guion ahora lo genera al azar, y el hallazgo histórico quedó documentado como falso positivo en `.gitleaksignore`.
 5. **Revisión de código:** se evitó un *open redirect* (redirigir a `request.referrer`), protegido con una prueba de regresión.
+6. **CodeQL:** 4 alertas de *log injection* (`py/log-injection`) → los datos del usuario se escapan antes de escribirse en el log.
+7. **Dependabot:** alerta baja en Flask (`Vary: Cookie`) → actualizado a 3.1.3.
 
 Más detalle en [`SECURITY.md`](SECURITY.md). Además, la imagen corre con el usuario **`appuser` (no root)**.
 
