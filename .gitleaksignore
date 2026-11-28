@@ -1,0 +1,6 @@
+# Falsos positivos revisados de Gitleaks (formato: commit:archivo:regla:línea).
+# Solo se agregan hallazgos verificados que NO son secretos reales.
+
+# Token FALSO de ejemplo que estuvo escrito en el guion de la demo (DEMO.md).
+# Se reemplazó por un comando que lo genera al azar; queda en el historial de ese commit.
+b6c80ee2085a64169f602f3b7f201b6a72fb4f10:DEMO.md:generic-api-key:137

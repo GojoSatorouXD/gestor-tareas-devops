@@ -24,6 +24,9 @@ class Config:
 
     LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO").upper()
 
+    # Habilita /demo/error y /demo/lento para simular incidentes en la sustentación.
+    DEMO_MODE = os.environ.get("DEMO_MODE", "false").strip().lower() in ("1", "true", "si", "yes")
+
 
 class TestingConfig(Config):
     """Configuración para pytest: base de datos SQLite en memoria."""
@@ -33,3 +36,4 @@ class TestingConfig(Config):
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     SQLALCHEMY_ENGINE_OPTIONS = {}
     LOG_LEVEL = "WARNING"
+    DEMO_MODE = False
