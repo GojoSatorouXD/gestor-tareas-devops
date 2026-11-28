@@ -44,9 +44,7 @@ def filtrar_tareas(
         consulta = consulta.filter(Task.categoria == categoria)
     if texto:
         patron = f"%{texto}%"
-        consulta = consulta.filter(
-            or_(Task.titulo.ilike(patron), Task.descripcion.ilike(patron))
-        )
+        consulta = consulta.filter(or_(Task.titulo.ilike(patron), Task.descripcion.ilike(patron)))
     if solo_vencidas:
         consulta = consulta.filter(Task.fecha_limite < hoy, Task.estado != "completada")
 

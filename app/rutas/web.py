@@ -64,7 +64,10 @@ def nueva():
 
     codigo = 400 if errores else 200
     return render_template(
-        "formulario.html", tarea=None, datos=datos, errores=errores,
+        "formulario.html",
+        tarea=None,
+        datos=datos,
+        errores=errores,
         categorias=categorias_existentes(),
     ), codigo
 
@@ -89,7 +92,10 @@ def editar(tarea_id):
 
     codigo = 400 if errores else 200
     return render_template(
-        "formulario.html", tarea=tarea, datos=datos, errores=errores,
+        "formulario.html",
+        tarea=tarea,
+        datos=datos,
+        errores=errores,
         categorias=categorias_existentes(),
     ), codigo
 
