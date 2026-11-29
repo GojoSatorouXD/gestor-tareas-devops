@@ -92,3 +92,36 @@ def calcular_estadisticas(hoy=None):
         "vencidas": contar_vencidas(hoy),
         "porcentaje_completadas": round(completadas * 100 / total, 1) if total else 0.0,
     }
+
+
+def _sin_completar():
+    return Task.query.filter(Task.estado != "completada")
+
+
+def proximas_a_vencer(limite=5, hoy=None):
+    """Tareas sin completar cuya fecha límite es hoy o posterior (la más cercana primero)."""
+    hoy = hoy or date.today()
+    return (
+        _sin_completar()
+        .filter(Task.fecha_limite >= hoy)
+        .order_by(Task.fecha_limite, Task.id)
+        .limit(limite)
+        .all()
+    )
+
+
+def tareas_vencidas(limite=5, hoy=None):
+    """Tareas vencidas, empezando por la más atrasada."""
+    hoy = hoy or date.today()
+    return (
+        _sin_completar()
+        .filter(Task.fecha_limite < hoy)
+        .order_by(Task.fecha_limite, Task.id)
+        .limit(limite)
+        .all()
+    )
+
+
+def actividad_reciente(limite=5):
+    """Últimas tareas creadas o modificadas."""
+    return Task.query.order_by(Task.actualizada_en.desc(), Task.id.desc()).limit(limite).all()

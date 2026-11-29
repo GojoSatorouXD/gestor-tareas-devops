@@ -27,6 +27,11 @@ class Config:
     # Habilita /demo/error y /demo/lento para simular incidentes en la sustentación.
     DEMO_MODE = os.environ.get("DEMO_MODE", "false").strip().lower() in ("1", "true", "si", "yes")
 
+    # Enlaces de la barra lateral a las herramientas de observabilidad. Son URLs que
+    # abre el NAVEGADOR del usuario (por eso localhost y no el nombre del servicio).
+    GRAFANA_URL = os.environ.get("GRAFANA_URL", "http://localhost:3000")
+    PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "http://localhost:9090")
+
 
 class TestingConfig(Config):
     """Configuración para pytest: base de datos SQLite en memoria."""
