@@ -1,98 +1,154 @@
 {% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
 {% block titulo %}Tareas{% endblock %}
 {% block contenido %}
-<h1>Mis tareas</h1>
+<div class="pagina-cabecera">
+  <div>
+    <h1>Tareas</h1>
+    <p>Busca, filtra y gestiona tus tareas en tabla o en tablero Kanban.</p>
+  </div>
+</div>
 
-<form class="tarjeta filtros" method="get" action="{{ url_for('web.inicio') }}">
-  <div>
-    <label for="q">Buscar</label>
-    <input id="q" name="q" type="search" placeholder="Título o descripción" value="{{ filtros.texto or '' }}">
+{# Barra de filtros compacta: una sola fila. Sin JavaScript se aplica con "Filtrar". #}
+<form class="tarjeta filtros" id="form-filtros" method="get" action="{{ url_for('web.tareas') }}" role="search">
+  <input type="hidden" name="vista" value="{{ vista }}">
+  <div class="campo-busqueda">
+    {{ ui.icono("buscar") }}
+    <label class="solo-lectores" for="q">Buscar</label>
+    <input id="q" name="q" type="search" placeholder="Buscar por título o descripción…" value="{{ filtros.texto or '' }}">
   </div>
-  <div>
-    <label for="estado">Estado</label>
-    <select id="estado" name="estado">
-      <option value="">Todos</option>
-      {% for e in estados %}
-        <option value="{{ e }}" {{ 'selected' if filtros.estado == e }}>{{ etiquetas_estado[e] }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <div>
-    <label for="prioridad">Prioridad</label>
-    <select id="prioridad" name="prioridad">
-      <option value="">Todas</option>
-      {% for p in prioridades %}
-        <option value="{{ p }}" {{ 'selected' if filtros.prioridad == p }}>{{ p|capitalize }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <div>
-    <label for="categoria">Categoría</label>
-    <select id="categoria" name="categoria">
-      <option value="">Todas</option>
-      {% for c in categorias %}
-        <option value="{{ c }}" {{ 'selected' if filtros.categoria == c }}>{{ c }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <div class="check">
-    <input id="vencidas" name="vencidas" type="checkbox" value="1" {{ 'checked' if filtros.solo_vencidas }}>
-    <label for="vencidas" style="margin:0">Solo vencidas</label>
-  </div>
-  <div class="acciones">
-    <button class="boton" type="submit">Filtrar</button>
-    <a class="boton boton-sec" href="{{ url_for('web.inicio') }}">Limpiar</a>
-  </div>
+  <label class="solo-lectores" for="f-estado">Estado</label>
+  <select id="f-estado" name="estado">
+    <option value="">Todos los estados</option>
+    {% for e in estados %}
+    <option value="{{ e }}" {{ 'selected' if filtros.estado == e }}>{{ etiquetas_estado[e] }}</option>
+    {% endfor %}
+  </select>
+  <label class="solo-lectores" for="f-prioridad">Prioridad</label>
+  <select id="f-prioridad" name="prioridad">
+    <option value="">Toda prioridad</option>
+    {% for p in prioridades %}
+    <option value="{{ p }}" {{ 'selected' if filtros.prioridad == p }}>{{ p|capitalize }}</option>
+    {% endfor %}
+  </select>
+  <label class="solo-lectores" for="f-categoria">Categoría</label>
+  <select id="f-categoria" name="categoria">
+    <option value="">Toda categoría</option>
+    {% for c in categorias %}
+    <option value="{{ c }}" {{ 'selected' if filtros.categoria == c }}>{{ c|capitalize }}</option>
+    {% endfor %}
+  </select>
+  <label class="chip-check">
+    <input name="vencidas" type="checkbox" value="1" {{ 'checked' if filtros.solo_vencidas }}>Solo vencidas
+  </label>
+  <button class="boton" type="submit">{{ ui.icono("filtro") }}Filtrar</button>
+  {% if hay_filtros %}
+  <a class="boton boton-fantasma" href="{{ url_for('web.tareas', vista=vista) }}">{{ ui.icono("x") }}Limpiar</a>
+  {% endif %}
 </form>
 
-<div class="tarjeta">
-  <p class="descripcion" style="margin-top:0">{{ tareas|length }} tarea(s) encontradas.</p>
-  {% if tareas %}
+<div class="barra-resultados">
+  <p class="contador" aria-live="polite">
+    <strong>{{ tareas|length }}</strong> {{ 'tarea' if tareas|length == 1 else 'tareas' }}
+    {{ 'con los filtros aplicados' if hay_filtros else 'en total' }}
+  </p>
+  <nav class="selector-vista" aria-label="Cambiar vista">
+    <a href="{{ urls_vista.tabla }}" {{ 'aria-current=true' if vista == 'tabla' }}>{{ ui.icono("tabla", "icono-chico") }}Tabla</a>
+    <a href="{{ urls_vista.kanban }}" {{ 'aria-current=true' if vista == 'kanban' }}>{{ ui.icono("kanban", "icono-chico") }}Kanban</a>
+  </nav>
+</div>
+
+{% if not tareas %}
+<section class="tarjeta">
+  {% if hay_filtros %}
+    {{ ui.vacio("Ninguna tarea coincide con los filtros",
+                "Prueba con otra búsqueda o quita los filtros para ver todas las tareas.", con_filtros=true) }}
+  {% else %}
+    {{ ui.vacio("No hay tareas, crea la primera",
+                "Organiza tus pendientes de la universidad, el trabajo o tu vida personal en un solo lugar.") }}
+  {% endif %}
+</section>
+
+{% elif vista == "kanban" %}
+<div class="kanban">
+  {% for estado, lista in columnas.items() %}
+  <section class="columna" data-estado="{{ estado }}" aria-label="{{ etiquetas_estado[estado] }}">
+    <header class="columna-cabecera">
+      <span class="punto" style="background: var(--c-{{ estado }})"></span>
+      {{ etiquetas_estado[estado] }}
+      <span class="menu-contador">{{ lista|length }}</span>
+    </header>
+    <div class="columna-cuerpo">
+      {% for t in lista %}
+      {% set vencida = t.esta_vencida(hoy) %}
+      <article class="tarjeta tarjeta-kanban {{ 'vencida' if vencida }}" draggable="true"
+               data-id="{{ t.id }}" data-estado="{{ t.estado }}"
+               data-url-estado="{{ url_for('web.mover', tarea_id=t.id) }}">
+        <div>
+          <div class="titulo-tarea">{{ t.titulo }}</div>
+          {% if t.descripcion %}<div class="descripcion-tarea">{{ t.descripcion }}</div>{% endif %}
+        </div>
+        <div class="meta">
+          {{ ui.badge_prioridad(t.prioridad) }}
+          {% if vencida %}{{ ui.badge_vencida() }}{% endif %}
+          {{ ui.badge_categoria(t.categoria) }}
+        </div>
+        <div class="tarjeta-kanban-pie">
+          {{ ui.fecha_limite(t, hoy) }}
+          {{ ui.acciones(t, vista="kanban") }}
+        </div>
+      </article>
+      {% else %}
+      <div class="columna-vacia">Sin tareas en esta columna</div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+<p class="ayuda-kanban">{{ ui.icono("mover", "icono-chico") }}Arrastra una tarjeta a otra columna para cambiar su estado.</p>
+
+{% else %}
+<section class="tarjeta">
   <div class="tabla-envoltura">
-    <table>
+    <table class="tabla">
+      <colgroup>
+        <col>
+        <col class="col-categoria"><col class="col-prioridad"><col class="col-estado">
+        <col class="col-fecha"><col class="col-acciones">
+      </colgroup>
       <thead>
         <tr>
-          <th>Tarea</th><th>Prioridad</th><th>Estado</th><th>Fecha límite</th><th>Categoría</th><th>Acciones</th>
+          <th scope="col">Tarea</th>
+          <th scope="col" class="col-categoria">Categoría</th>
+          <th scope="col" class="col-prioridad">Prioridad</th>
+          <th scope="col" class="col-estado">Estado</th>
+          <th scope="col" class="col-fecha">Fecha límite</th>
+          <th scope="col" class="col-acciones">Acciones</th>
         </tr>
       </thead>
       <tbody>
-      {% for t in tareas %}
+        {% for t in tareas %}
         {% set vencida = t.esta_vencida(hoy) %}
-        <tr class="{{ 'vencida' if vencida }} {{ t.estado }}">
+        <tr class="{{ 'fila-vencida' if vencida }} {{ 'fila-completada' if t.estado == 'completada' }}">
           <td>
-            <div class="titulo"><strong>{{ t.titulo }}</strong></div>
-            {% if t.descripcion %}<div class="descripcion">{{ t.descripcion }}</div>{% endif %}
+            <div class="titulo-tarea">{{ t.titulo }}</div>
+            {% if t.descripcion %}<div class="descripcion-tarea" title="{{ t.descripcion }}">{{ t.descripcion }}</div>{% endif %}
           </td>
-          <td><span class="etiqueta prioridad-{{ t.prioridad }}">{{ t.prioridad|capitalize }}</span></td>
-          <td><span class="etiqueta estado-{{ t.estado }}">{{ etiquetas_estado[t.estado] }}</span></td>
+          <td>{{ ui.badge_categoria(t.categoria) if t.categoria else '' }}{% if not t.categoria %}<span class="sin-dato">—</span>{% endif %}</td>
+          <td>{{ ui.badge_prioridad(t.prioridad) }}</td>
+          <td>{{ ui.badge_estado(t.estado) }}</td>
           <td>
-            {{ t.fecha_limite.strftime('%d/%m/%Y') if t.fecha_limite else '—' }}
-            {% if vencida %}<br><span class="etiqueta etiqueta-vencida">Vencida</span>{% endif %}
-          </td>
-          <td>{% if t.categoria %}<span class="etiqueta categoria">{{ t.categoria }}</span>{% else %}—{% endif %}</td>
-          <td>
-            <div class="acciones">
-              {% if t.estado != 'completada' %}
-              <form method="post" action="{{ url_for('web.completar', tarea_id=t.id) }}">
-                <button class="boton boton-chico" type="submit" title="Marcar como completada">✔</button>
-              </form>
-              {% endif %}
-              <a class="boton boton-sec boton-chico" href="{{ url_for('web.editar', tarea_id=t.id) }}">Editar</a>
-              <form method="post" action="{{ url_for('web.eliminar', tarea_id=t.id) }}"
-                    onsubmit="return confirm('¿Eliminar la tarea?');">
-                <button class="boton boton-peligro boton-chico" type="submit">Eliminar</button>
-              </form>
+            <div class="celda-fecha">
+              {% if t.fecha_limite %}<span class="fecha">{{ t.fecha_limite|fecha_corta }}</span>{% endif %}
+              {% if vencida %}{{ ui.badge_vencida() }}{% elif t.fecha_limite and t.estado != 'completada' %}{{ ui.fecha_limite(t, hoy) }}{% elif not t.fecha_limite %}<span class="sin-dato">Sin fecha</span>{% endif %}
             </div>
           </td>
+          <td class="col-acciones">{{ ui.acciones(t, vista="tabla") }}</td>
         </tr>
-      {% endfor %}
+        {% endfor %}
       </tbody>
     </table>
   </div>
-  {% else %}
-    <div class="vacio">
-      No hay tareas que coincidan. <a href="{{ url_for('web.nueva') }}">Crea la primera</a>.
-    </div>
-  {% endif %}
-</div>
+</section>
+{% endif %}
 {% endblock %}

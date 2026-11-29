@@ -1,61 +1,107 @@
 {% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
 {% block titulo %}{{ 'Editar tarea' if tarea else 'Nueva tarea' }}{% endblock %}
 {% block contenido %}
-<h1>{{ 'Editar tarea' if tarea else 'Nueva tarea' }}</h1>
-
-<form class="tarjeta" method="post">
-  <div class="campo">
-    <label for="titulo">Título *</label>
-    <input id="titulo" name="titulo" maxlength="120" required value="{{ datos.titulo or '' }}">
-    {% if errores.titulo %}<div class="error">{{ errores.titulo }}</div>{% endif %}
+<div class="pagina-cabecera">
+  <div>
+    <h1>{{ 'Editar tarea' if tarea else 'Nueva tarea' }}</h1>
+    <p>{{ 'Modifica los datos y guarda los cambios.' if tarea else 'Completa los datos de la tarea. Solo el título es obligatorio.' }}</p>
   </div>
+</div>
 
-  <div class="campo">
-    <label for="descripcion">Descripción</label>
-    <textarea id="descripcion" name="descripcion">{{ datos.descripcion or '' }}</textarea>
-  </div>
+{# novalidate: la validación la hace app.js (mensajes propios) y, siempre, el servidor. #}
+<form class="tarjeta formulario" id="form-tarea" method="post" novalidate>
+  <div class="tarjeta-cuerpo">
+    {% if errores %}
+    <div class="resumen-errores" role="alert">
+      {{ ui.icono("alerta") }}
+      <div>
+        <strong>No se pudo guardar la tarea</strong>
+        <ul>{% for mensaje in errores.values() %}<li>{{ mensaje }}</li>{% endfor %}</ul>
+      </div>
+    </div>
+    {% endif %}
 
-  <div class="fila">
     <div class="campo">
-      <label for="prioridad">Prioridad</label>
-      <select id="prioridad" name="prioridad">
-        {% for p in prioridades %}
-          <option value="{{ p }}" {{ 'selected' if (datos.prioridad or 'media') == p }}>{{ p|capitalize }}</option>
-        {% endfor %}
-      </select>
-      {% if errores.prioridad %}<div class="error">{{ errores.prioridad }}</div>{% endif %}
+      <label for="titulo">Título <span class="requerido" aria-hidden="true">*</span></label>
+      <input id="titulo" name="titulo" maxlength="{{ max_titulo }}" required autofocus
+             placeholder="Ej.: Entregar taller de Bases de Datos II"
+             value="{{ datos.titulo or '' }}"
+             aria-describedby="ayuda-titulo error-titulo"
+             aria-invalid="{{ 'true' if errores.titulo else 'false' }}">
+      <div class="ayuda" id="ayuda-titulo">
+        <span>Una frase corta que diga qué hay que hacer.</span>
+        <span id="contador-titulo">{{ (datos.titulo or '')|length }} / {{ max_titulo }}</span>
+      </div>
+      <div class="error-campo" id="error-titulo" {{ 'hidden' if not errores.titulo }}>
+        {{ ui.icono("alerta", "icono-chico") }}<span>{{ errores.titulo }}</span>
+      </div>
     </div>
 
     <div class="campo">
-      <label for="estado">Estado</label>
-      <select id="estado" name="estado">
-        {% for e in estados %}
+      <label for="descripcion">Descripción <span class="opcional">(opcional)</span></label>
+      <textarea id="descripcion" name="descripcion" rows="4" aria-describedby="ayuda-descripcion"
+                placeholder="Detalles, pasos o enlaces útiles para completar la tarea.">{{ datos.descripcion or '' }}</textarea>
+      <div class="ayuda" id="ayuda-descripcion">Se usa también en la búsqueda de la lista de tareas.</div>
+    </div>
+
+    <div class="rejilla-campos">
+      <fieldset class="campo">
+        <legend>Prioridad</legend>
+        <div class="opciones-prioridad">
+          {% for p in prioridades %}
+          <label class="opcion-prioridad {{ p }}">
+            <input type="radio" name="prioridad" value="{{ p }}" {{ 'checked' if (datos.prioridad or 'media') == p }}>
+            <span>{{ p|capitalize }}</span>
+          </label>
+          {% endfor %}
+        </div>
+        {% if errores.prioridad %}<div class="error-campo">{{ ui.icono("alerta", "icono-chico") }}<span>{{ errores.prioridad }}</span></div>{% endif %}
+      </fieldset>
+
+      <div class="campo">
+        <label for="estado">Estado</label>
+        <select id="estado" name="estado" aria-invalid="{{ 'true' if errores.estado else 'false' }}">
+          {% for e in estados %}
           <option value="{{ e }}" {{ 'selected' if (datos.estado or 'pendiente') == e }}>{{ etiquetas_estado[e] }}</option>
-        {% endfor %}
-      </select>
-      {% if errores.estado %}<div class="error">{{ errores.estado }}</div>{% endif %}
-    </div>
+          {% endfor %}
+        </select>
+        {% if errores.estado %}<div class="error-campo">{{ ui.icono("alerta", "icono-chico") }}<span>{{ errores.estado }}</span></div>{% endif %}
+      </div>
 
-    <div class="campo">
-      <label for="fecha_limite">Fecha límite</label>
-      <input id="fecha_limite" name="fecha_limite" type="date" value="{{ datos.fecha_limite or '' }}">
-      {% if errores.fecha_limite %}<div class="error">{{ errores.fecha_limite }}</div>{% endif %}
-    </div>
+      <div class="campo">
+        <label for="fecha_limite">Fecha límite <span class="opcional">(opcional)</span></label>
+        <input id="fecha_limite" name="fecha_limite" type="date" value="{{ datos.fecha_limite or '' }}"
+               aria-describedby="ayuda-fecha" aria-invalid="{{ 'true' if errores.fecha_limite else 'false' }}">
+        <div class="ayuda" id="ayuda-fecha">Si pasa esta fecha sin completarla, la tarea aparece como vencida.</div>
+        {% if errores.fecha_limite %}<div class="error-campo">{{ ui.icono("alerta", "icono-chico") }}<span>{{ errores.fecha_limite }}</span></div>{% endif %}
+      </div>
 
-    <div class="campo">
-      <label for="categoria">Categoría</label>
-      <input id="categoria" name="categoria" list="lista-categorias" maxlength="50"
-             placeholder="trabajo, estudio, casa..." value="{{ datos.categoria or '' }}">
-      <datalist id="lista-categorias">
-        {% for c in categorias %}<option value="{{ c }}">{% endfor %}
-      </datalist>
-      {% if errores.categoria %}<div class="error">{{ errores.categoria }}</div>{% endif %}
+      <div class="campo">
+        <label for="categoria">Categoría <span class="opcional">(opcional)</span></label>
+        <input id="categoria" name="categoria" list="lista-categorias" maxlength="{{ max_categoria }}"
+               placeholder="universidad, trabajo, personal…" value="{{ datos.categoria or '' }}"
+               aria-describedby="ayuda-categoria" aria-invalid="{{ 'true' if errores.categoria else 'false' }}">
+        <datalist id="lista-categorias">
+          {% for c in categorias %}<option value="{{ c }}">{% endfor %}
+        </datalist>
+        <div class="sugerencias" aria-label="Categorías sugeridas">
+          {% for c in categorias[:6] %}<button type="button" class="sugerencia" data-valor="{{ c }}">{{ c }}</button>{% endfor %}
+        </div>
+        <div class="ayuda" id="ayuda-categoria">Se guarda en minúsculas para no duplicar filtros.</div>
+        {% if errores.categoria %}<div class="error-campo">{{ ui.icono("alerta", "icono-chico") }}<span>{{ errores.categoria }}</span></div>{% endif %}
+      </div>
     </div>
   </div>
 
-  <div class="acciones">
-    <button class="boton" type="submit">{{ 'Guardar cambios' if tarea else 'Crear tarea' }}</button>
-    <a class="boton boton-sec" href="{{ url_for('web.inicio') }}">Cancelar</a>
+  <div class="formulario-pie">
+    {% if tarea %}
+    <span class="metadatos">Tarea #{{ tarea.id }} · creada el {{ tarea.creada_en.date()|fecha_corta }}</span>
+    {% endif %}
+    <div class="botones">
+      <a class="boton boton-sec" href="{{ url_for('web.tareas') }}">Cancelar</a>
+      <button class="boton" type="submit">{{ ui.icono("check") }}{{ 'Guardar cambios' if tarea else 'Crear tarea' }}</button>
+    </div>
   </div>
 </form>
 {% endblock %}
