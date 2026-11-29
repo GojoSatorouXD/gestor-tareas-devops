@@ -20,21 +20,55 @@ import urllib.request
 from collections import Counter
 from datetime import date, timedelta
 
-TITULOS = [
-    "Preparar sustentación",
-    "Revisar pipeline de CI",
-    "Actualizar dependencias",
-    "Escribir pruebas de regresión",
-    "Configurar alertas",
-    "Revisar dashboard de Grafana",
-    "Documentar arquitectura",
-    "Comprar mercado",
-    "Pagar servicios",
-    "Estudiar para el parcial",
-    "Leer sobre Kubernetes",
-    "Reunión de equipo",
+# (título, descripción, categoría): tareas creíbles para que la interfaz no se llene
+# de textos repetidos como "Generada por el script" durante la demo.
+TAREAS = [
+    ("Revisar pipeline de CI", "Ver por qué el job de pruebas tardó más de lo normal.", "devops"),
+    (
+        "Actualizar dependencias",
+        "Aplicar los PR de Dependabot que tengan el CI en verde.",
+        "devops",
+    ),
+    ("Configurar alerta de latencia", "Avisar si el p95 supera 1 segundo por 5 minutos.", "devops"),
+    (
+        "Revisar dashboard de Grafana",
+        "Confirmar que los paneles muestran datos recientes.",
+        "devops",
+    ),
+    (
+        "Escanear imagen con Trivy",
+        "Revisar vulnerabilidades HIGH y CRITICAL de la imagen.",
+        "devops",
+    ),
+    ("Documentar arquitectura", "Actualizar el diagrama con Prometheus y Grafana.", "devops"),
+    ("Preparar exposición de DevOps", "Repasar CI/CD, DevSecOps y observabilidad.", "universidad"),
+    ("Estudiar para el parcial de Redes", "Repasar subnetting y el modelo OSI.", "universidad"),
+    (
+        "Entregar informe de laboratorio",
+        "Subir el PDF a la plataforma antes de medianoche.",
+        "universidad",
+    ),
+    (
+        "Leer capítulo de Ingeniería de Software",
+        "Capítulo 4: requisitos no funcionales.",
+        "universidad",
+    ),
+    (
+        "Reunión con el grupo de proyecto",
+        "Repartir las secciones del documento final.",
+        "universidad",
+    ),
+    ("Responder correos de clientes", "Priorizar los tickets marcados como urgentes.", "trabajo"),
+    ("Preparar demo del sprint", "Mostrar el módulo de reportes al product owner.", "trabajo"),
+    ("Corregir error en el login", "El botón no responde en pantallas pequeñas.", "trabajo"),
+    ("Revisar Pull Request pendiente", "Dejar comentarios sobre las pruebas faltantes.", "trabajo"),
+    ("Actualizar tablero del equipo", "Mover las historias terminadas a 'Hecho'.", "trabajo"),
+    ("Pagar servicios del mes", "Agua, luz e internet desde la app del banco.", "personal"),
+    ("Hacer mercado de la semana", "Frutas, verduras, arroz, huevos y café.", "personal"),
+    ("Agendar cita odontológica", "Control semestral y limpieza.", "personal"),
+    ("Llevar el carro a revisión", "Cambio de aceite y revisión de frenos.", "personal"),
 ]
-CATEGORIAS = ["universidad", "trabajo", "casa", "personal", "devops"]
+CATEGORIAS = sorted({categoria for _, _, categoria in TAREAS})
 PRIORIDADES = ["baja", "media", "alta"]
 ESTADOS = ["pendiente", "en_progreso", "completada"]
 
@@ -73,11 +107,12 @@ class Cliente:
 def tarea_aleatoria():
     # Algunas fechas en el pasado para que existan tareas vencidas.
     dias = random.randint(-10, 20)
+    titulo, descripcion, categoria = random.choice(TAREAS)
     return {
-        "titulo": random.choice(TITULOS),
-        "descripcion": "Generada por el script de tráfico",
+        "titulo": titulo,
+        "descripcion": descripcion,
         "prioridad": random.choice(PRIORIDADES),
-        "categoria": random.choice(CATEGORIAS),
+        "categoria": categoria,
         "fecha_limite": (date.today() + timedelta(days=dias)).isoformat()
         if random.random() < 0.8
         else None,
@@ -114,7 +149,12 @@ def accion_normal(cliente, ids):
         tarea_id = ids.pop(random.randrange(len(ids)))
         cliente.pedir("DELETE", f"/api/tasks/{tarea_id}")
     elif accion == "web":
-        cliente.pedir("GET", random.choice(["/", "/estadisticas", "/?vencidas=1", "/tareas/nueva"]))
+        cliente.pedir(
+            "GET",
+            random.choice(
+                ["/", "/tareas", "/tareas?vista=kanban", "/tareas?vencidas=1", "/estadisticas"]
+            ),
+        )
     elif accion == "404":
         # Errores del cliente (4xx): recursos que no existen o datos inválidos.
         if random.random() < 0.5:
