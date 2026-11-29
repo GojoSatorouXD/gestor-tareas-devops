@@ -1,33 +1,105 @@
+{% import "_macros.html" as ui with context %}
+{% set seccion = request.endpoint %}
 <!doctype html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block titulo %}Gestor de Tareas{% endblock %} · Gestor de Tareas</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='estilos.css') }}">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block titulo %}Tablero{% endblock %} · Gestor de Tareas</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/estilos.css') }}">
+  {# Se carga antes de pintar para aplicar el tema guardado sin parpadeo. #}
+  <script src="{{ url_for('static', filename='js/tema.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
 </head>
 <body>
-  <header class="barra">
-    <a class="marca" href="{{ url_for('web.inicio') }}">✔ Gestor de Tareas</a>
-    <nav>
-      <a href="{{ url_for('web.inicio') }}" class="{{ 'activo' if request.endpoint == 'web.inicio' }}">Tareas</a>
-      <a href="{{ url_for('web.nueva') }}" class="{{ 'activo' if request.endpoint == 'web.nueva' }}">Nueva tarea</a>
-      <a href="{{ url_for('web.estadisticas') }}" class="{{ 'activo' if request.endpoint == 'web.estadisticas' }}">Estadísticas</a>
-    </nav>
-  </header>
+  {% include "_iconos.html" %}
 
-  <main class="contenedor">
-    {% with mensajes = get_flashed_messages(with_categories=true) %}
-      {% for categoria, mensaje in mensajes %}
-        <div class="aviso aviso-{{ categoria }}">{{ mensaje }}</div>
-      {% endfor %}
-    {% endwith %}
+  <div class="app">
+    <aside class="lateral" id="lateral" aria-label="Menú principal">
+      <a class="marca" href="{{ url_for('web.tablero') }}">
+        <span class="marca-logo">{{ ui.icono("check") }}</span>
+        <span>Gestor de Tareas<small>DevOps · UNIAJC</small></span>
+      </a>
 
-    {% block contenido %}{% endblock %}
-  </main>
+      <nav>
+        <p class="menu-titulo">Gestión</p>
+        <ul class="menu">
+          <li><a href="{{ url_for('web.tablero') }}" {{ 'aria-current=page' if seccion == 'web.tablero' }}>{{ ui.icono("tablero") }}Tablero</a></li>
+          <li><a href="{{ url_for('web.tareas') }}" {{ 'aria-current=page' if seccion in ('web.tareas', 'web.editar') }}>{{ ui.icono("lista") }}Tareas</a></li>
+          <li><a href="{{ url_for('web.nueva') }}" {{ 'aria-current=page' if seccion == 'web.nueva' }}>{{ ui.icono("mas") }}Nueva tarea</a></li>
+          <li><a href="{{ url_for('web.estadisticas') }}" {{ 'aria-current=page' if seccion == 'web.estadisticas' }}>{{ ui.icono("grafico") }}Estadísticas</a></li>
+        </ul>
 
-  <footer class="pie">
-    Trabajo final DevOps · UNIAJC · <a href="{{ url_for('salud.health') }}">/health</a> · <a href="{{ url_for('api.listar') }}">API</a>
-  </footer>
+        <p class="menu-titulo">Observabilidad</p>
+        <ul class="menu">
+          <li><a href="{{ grafana_url }}" target="_blank" rel="noopener">{{ ui.icono("grafana") }}Grafana{{ ui.icono("externo", "icono-chico externo") }}</a></li>
+          <li><a href="{{ prometheus_url }}" target="_blank" rel="noopener">{{ ui.icono("prometheus") }}Prometheus{{ ui.icono("externo", "icono-chico externo") }}</a></li>
+          <li><a href="{{ url_for('salud.health') }}" target="_blank" rel="noopener">{{ ui.icono("salud") }}/health{{ ui.icono("externo", "icono-chico externo") }}</a></li>
+          <li><a href="{{ url_for('metricas.metrics') }}" target="_blank" rel="noopener">{{ ui.icono("grafico") }}/metrics{{ ui.icono("externo", "icono-chico externo") }}</a></li>
+          <li><a href="{{ url_for('api.listar') }}" target="_blank" rel="noopener">{{ ui.icono("codigo") }}API REST{{ ui.icono("externo", "icono-chico externo") }}</a></li>
+        </ul>
+      </nav>
+
+      <div class="lateral-pie">
+        Trabajo final · Electiva DevOps<br>Flask · PostgreSQL · Docker
+      </div>
+    </aside>
+    <div class="velo" id="velo"></div>
+
+    <div class="principal">
+      <header class="encabezado">
+        <button class="boton boton-fantasma boton-icono boton-menu" id="boton-menu" type="button"
+                aria-label="Abrir menú" aria-controls="lateral" aria-expanded="false">{{ ui.icono("menu") }}</button>
+        <div class="encabezado-proyecto">
+          <strong>Gestor de Tareas</strong>
+          <span>Trabajo final DevOps · UNIAJC</span>
+        </div>
+        <div class="encabezado-acciones">
+          <button class="boton boton-fantasma boton-icono" id="boton-tema" type="button"
+                  aria-label="Cambiar tema" data-tip="Cambiar tema" style="position:relative">
+            <svg class="icono" id="icono-luna" aria-hidden="true"><use href="#i-luna"></use></svg>
+            <svg class="icono" id="icono-sol" aria-hidden="true" style="display:none"><use href="#i-sol"></use></svg>
+          </button>
+          <a class="boton" href="{{ url_for('web.nueva') }}">{{ ui.icono("mas") }}<span class="texto-boton">Nueva tarea</span></a>
+        </div>
+      </header>
+
+      <main class="contenido" id="contenido">
+        {% block contenido %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  {# Mensajes flash del servidor mostrados como "toasts". #}
+  {% with mensajes = get_flashed_messages(with_categories=true) %}
+  {% if mensajes %}
+  <div class="toasts" role="status" aria-live="polite">
+    {% for categoria, mensaje in mensajes %}
+    <div class="toast toast-{{ categoria }}">
+      {{ ui.icono({"exito": "check-circulo", "error": "alerta"}.get(categoria, "info")) }}
+      <p>{{ mensaje }}</p>
+      <button class="toast-cerrar" type="button" aria-label="Cerrar mensaje">{{ ui.icono("x", "icono-chico") }}</button>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endwith %}
+
+  {# Modal de confirmación para eliminar (lo abre app.js). #}
+  <dialog class="modal" id="modal-eliminar" aria-labelledby="modal-titulo">
+    <div class="modal-cuerpo">
+      <div class="modal-icono">{{ ui.icono("eliminar", "icono-grande") }}</div>
+      <div>
+        <h2 id="modal-titulo">¿Eliminar esta tarea?</h2>
+        <p>Se eliminará <strong id="modal-titulo-tarea">esta tarea</strong>. Esta acción no se puede deshacer.</p>
+      </div>
+    </div>
+    <div class="modal-pie">
+      <button class="boton boton-sec" type="button" id="modal-cancelar">Cancelar</button>
+      <button class="boton boton-peligro" type="button" id="modal-confirmar">{{ ui.icono("eliminar") }}Sí, eliminar</button>
+    </div>
+  </dialog>
 </body>
 </html>

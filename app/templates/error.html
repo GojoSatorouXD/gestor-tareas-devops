@@ -1,9 +1,16 @@
 {% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
 {% block titulo %}Error {{ codigo }}{% endblock %}
 {% block contenido %}
-<div class="tarjeta vacio">
-  <h1>Error {{ codigo }}</h1>
-  <p>{{ mensaje }}</p>
-  <a class="boton" href="{{ url_for('web.inicio') }}">Volver a las tareas</a>
-</div>
+<section class="tarjeta">
+  <div class="vacio">
+    <div class="error-codigo">{{ codigo }}</div>
+    <h2>Error {{ codigo }}</h2>
+    <p>{{ mensaje }}</p>
+    <div class="acciones-vacio">
+      <a class="boton" href="{{ url_for('web.tablero') }}">{{ ui.icono("tablero") }}Volver al tablero</a>
+      <a class="boton boton-sec" href="{{ url_for('web.tareas') }}">{{ ui.icono("lista") }}Ver tareas</a>
+    </div>
+  </div>
+</section>
 {% endblock %}

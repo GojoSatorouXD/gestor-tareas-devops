@@ -1,0 +1,93 @@
+{#
+  Componentes reutilizables de la interfaz. Se importan con:
+    {% import "_macros.html" as ui with context %}
+  Así todas las páginas muestran los badges y los botones exactamente igual.
+#}
+
+{% macro icono(nombre, clase="") -%}
+<svg class="icono {{ clase }}" aria-hidden="true" focusable="false"><use href="#i-{{ nombre }}"></use></svg>
+{%- endmacro %}
+
+{% macro badge_prioridad(prioridad) -%}
+<span class="badge badge-{{ prioridad }}" title="Prioridad {{ prioridad }}">{{ prioridad|capitalize }}</span>
+{%- endmacro %}
+
+{% macro badge_estado(estado) -%}
+<span class="badge badge-punto badge-{{ estado }}">{{ etiquetas_estado[estado] }}</span>
+{%- endmacro %}
+
+{% macro badge_vencida() -%}
+<span class="badge badge-vencida">{{ icono("alerta", "icono-chico") }}Vencida</span>
+{%- endmacro %}
+
+{% macro badge_categoria(categoria) -%}
+{% if categoria %}<span class="badge badge-categoria">{{ icono("etiqueta", "icono-chico") }}{{ categoria }}</span>{% endif %}
+{%- endmacro %}
+
+{# Fecha límite + distancia en días ("En 3 días", "Hace 2 días"). #}
+{% macro fecha_limite(tarea, hoy) -%}
+{% if tarea.fecha_limite %}
+  {% set clase = urgencia(tarea, hoy) %}
+  <span class="fecha-rel {{ clase }}">
+    {{ icono("alerta" if clase == "atrasada" else "calendario", "icono-chico") }}
+    {%- if tarea.estado == "completada" %}{{ tarea.fecha_limite|fecha_corta }}{% else %}{{ tarea.fecha_limite|fecha_relativa(hoy) }}{% endif %}
+  </span>
+{% else %}
+  <span class="fecha-rel sin-dato">Sin fecha</span>
+{% endif %}
+{%- endmacro %}
+
+{# Campos ocultos para volver a la misma vista después de una acción. #}
+{% macro campos_volver(vista, origen) -%}
+<input type="hidden" name="vista" value="{{ vista }}">
+<input type="hidden" name="origen" value="{{ origen }}">
+{%- endmacro %}
+
+{#
+  Acciones de una tarea: SIEMPRE los mismos 3 botones y en el mismo orden
+  (1. Completar o Reabrir, 2. Editar, 3. Eliminar), con ícono y tooltip.
+#}
+{% macro acciones(tarea, vista="tabla", origen="tareas") -%}
+<div class="acciones-tarea">
+  {% if tarea.estado == "completada" %}
+  <form method="post" action="{{ url_for('web.reabrir', tarea_id=tarea.id) }}">
+    {{ campos_volver(vista, origen) }}
+    <button type="submit" class="accion accion-reabrir" data-tip="Reabrir" aria-label="Reabrir «{{ tarea.titulo }}»">{{ icono("reabrir") }}</button>
+  </form>
+  {% else %}
+  <form method="post" action="{{ url_for('web.completar', tarea_id=tarea.id) }}">
+    {{ campos_volver(vista, origen) }}
+    <button type="submit" class="accion accion-completar" data-tip="Completar" aria-label="Completar «{{ tarea.titulo }}»">{{ icono("check") }}</button>
+  </form>
+  {% endif %}
+  <a class="accion accion-editar" href="{{ url_for('web.editar', tarea_id=tarea.id) }}" data-tip="Editar" aria-label="Editar «{{ tarea.titulo }}»">{{ icono("editar") }}</a>
+  <form method="post" action="{{ url_for('web.eliminar', tarea_id=tarea.id) }}" class="js-eliminar" data-titulo="{{ tarea.titulo }}">
+    {{ campos_volver(vista, origen) }}
+    <button type="submit" class="accion accion-eliminar" data-tip="Eliminar" aria-label="Eliminar «{{ tarea.titulo }}»">{{ icono("eliminar") }}</button>
+  </form>
+</div>
+{%- endmacro %}
+
+{# Estado vacío ilustrado. #}
+{% macro vacio(titulo, texto, con_filtros=false) -%}
+<div class="vacio">
+  <svg class="ilustracion" viewBox="0 0 200 150" aria-hidden="true">
+    <circle class="ilu-fondo" cx="100" cy="78" r="66"/>
+    <rect class="ilu-papel" x="58" y="30" width="84" height="100" rx="10"/>
+    <path class="ilu-check" d="M72 56l6 6 10-12"/>
+    <line class="ilu-linea" x1="96" y1="57" x2="126" y2="57"/>
+    <line class="ilu-linea" x1="74" y1="82" x2="126" y2="82"/>
+    <line class="ilu-linea" x1="74" y1="104" x2="110" y2="104"/>
+    <circle class="ilu-mas" cx="140" cy="118" r="18"/>
+    <path d="M140 109v18M131 118h18" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+  </svg>
+  <h2>{{ titulo }}</h2>
+  <p>{{ texto }}</p>
+  <div class="acciones-vacio">
+    {% if con_filtros %}
+    <a class="boton boton-sec" href="{{ url_for('web.tareas') }}">{{ icono("x") }}Quitar filtros</a>
+    {% endif %}
+    <a class="boton" href="{{ url_for('web.nueva') }}">{{ icono("mas") }}Crea la primera tarea</a>
+  </div>
+</div>
+{%- endmacro %}
