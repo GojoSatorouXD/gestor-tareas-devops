@@ -47,7 +47,13 @@ y qué ya se venció.
 - **Filtros y búsqueda**: por estado, prioridad, categoría, texto y "solo vencidas".
 - Detección de **tareas vencidas**: fecha límite pasada y no completada.
 - Página de **estadísticas**: totales por estado, % completadas, vencidas y distribución por prioridad y categoría.
-- **Vistas web** (Jinja + CSS propio) y **API REST JSON**.
+- **Interfaz web** (Jinja + CSS y JavaScript propios, sin CDN: funciona sin internet):
+  - **Tablero** de inicio con tarjetas de resumen, % completado, próximas a vencer, vencidas y actividad reciente;
+  - **lista de tareas en tabla o Kanban** (arrastrar una tarjeta cambia su estado), con barra de filtros y contador;
+  - siempre los mismos 3 botones por tarea (Completar/Reabrir, Editar, Eliminar), modal de confirmación y avisos (*toasts*);
+  - formulario con validación visible, estadísticas con gráficos, diseño *responsive* y **modo claro/oscuro**.
+- **API REST JSON** con las mismas reglas que la interfaz web.
+- **Datos de ejemplo realistas** con el comando `flask semilla` (tareas de universidad, trabajo, personal y devops).
 - **`/health`** para healthchecks y **`/metrics`** para Prometheus.
 
 ### API REST
@@ -124,7 +130,7 @@ flowchart LR
 ```mermaid
 flowchart TB
     subgraph Flask["app/ (factory create_app)"]
-        web["rutas/web.py<br/>vistas Jinja"]
+        web["rutas/web.py<br/>tablero, tabla/Kanban, formularios"]
         api["rutas/api.py<br/>API REST"]
         salud["rutas/salud.py<br/>/health"]
         demo["rutas/demo.py<br/>/demo/* (DEMO_MODE)"]
@@ -151,6 +157,8 @@ flowchart TB
 | **Configuración por variables de entorno** | Nunca hay secretos en el código. El mismo artefacto (imagen) corre en cualquier entorno. |
 | **Gunicorn con 1 worker y 4 hilos** | El servidor de desarrollo de Flask no es para producción. Un solo proceso mantiene las métricas de Prometheus consistentes, sin el modo multiproceso. |
 | **Etiqueta `ruta` = plantilla de la ruta** | `/api/tasks/<int:tarea_id>` en vez de `/api/tasks/57`: así no se crea una serie de métricas por cada id (alta cardinalidad). |
+| **Interfaz sin frameworks ni CDN** | CSS y JS propios en `app/static/`: la demo funciona sin internet y no hay dependencias de terceros que Trivy o Dependabot deban vigilar. El JS es *mejora progresiva*: sin él, todo funciona con formularios normales. |
+| **Redirecciones con lista blanca** | Tras una acción se vuelve a la tabla, al Kanban o al tablero según campos ocultos validados contra una lista fija; nunca a una URL enviada por el usuario (evita *open redirect*). |
 | **`db.create_all()` al arrancar** | Más simple que las migraciones (Alembic) para un modelo de una sola tabla. |
 
 ---
@@ -184,11 +192,13 @@ git clone https://github.com/GojoSatorouXD/gestor-tareas-devops.git
 cd gestor-tareas-devops
 cp .env.example .env          # opcional: cambiar claves, DEMO_MODE=true para la demo
 docker compose up -d --build
+# Opcional: cargar tareas de ejemplo realistas (borra las existentes)
+docker compose exec app flask --app wsgi semilla --reiniciar
 ```
 
 | Servicio | URL | Notas |
 |----------|-----|-------|
-| Aplicación | http://localhost:8000 | Vistas web y API |
+| Aplicación | http://localhost:8000 | Tablero web; lista en `/tareas` (tabla o Kanban) y API en `/api/tasks` |
 | Métricas | http://localhost:8000/metrics | Formato Prometheus |
 | Prometheus | http://localhost:9090 | `Status → Targets` muestra la app en estado UP |
 | Grafana | http://localhost:3000 | `admin` / `admin` (o lo definido en `.env`). Dashboard de inicio ya cargado |
@@ -215,6 +225,7 @@ La imagen es pública: `ghcr.io/gojosatorouxd/gestor-tareas-devops:latest`
 python -m venv .venv
 source .venv/Scripts/activate      # Windows (Git Bash). En Linux/macOS: source .venv/bin/activate
 pip install -r requirements-dev.txt
+flask --app wsgi semilla           # opcional: tareas de ejemplo
 flask --app wsgi run --debug       # http://localhost:5000 (usa SQLite local)
 ```
 
@@ -227,19 +238,21 @@ flask --app wsgi run --debug       # http://localhost:5000 (usa SQLite local)
 | `DATABASE_URL` | Conexión a la BD (solo sin Docker) | SQLite local |
 | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, `ERROR` | `INFO` |
 | `DEMO_MODE` | Habilita `/demo/error` y `/demo/lento` | `false` |
+| `TZ` | Zona horaria: define qué día es "hoy" para las tareas vencidas | `America/Bogota` |
+| `GRAFANA_URL` / `PROMETHEUS_URL` | Enlaces de la barra lateral (los abre el navegador) | `http://localhost:3000` / `:9090` |
 | `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` | Administrador de Grafana | `admin` / `admin` |
 
 ---
 
 ## 5. Pruebas automatizadas
 
-**112 pruebas** con **pytest**, con **~99 % de cobertura**. El mínimo exigido es 85 %: si la cobertura baja de ahí, el CI falla.
+**168 pruebas** con **pytest**, con **~99 % de cobertura**. El mínimo exigido es 85 %: si la cobertura baja de ahí, el CI falla.
 
 | Tipo | Carpeta | Qué verifica |
 |------|---------|--------------|
-| Unitarias | `tests/unitarias/` | Modelo (`esta_vencida`, `to_dict`), validación, filtros, estadísticas, configuración y formato de logs, cada pieza por separado |
-| Integración | `tests/integracion/` | API REST y vistas web de punta a punta (HTTP → BD → respuesta), `/health`, `/metrics`, logs por petición, endpoints de demo |
-| Regresión | `tests/regresion/` | 15 pruebas marcadas con `@pytest.mark.regresion` que protegen reglas de negocio y **errores ya corregidos** (por ejemplo, el fallo de arranque que encontramos al levantar Docker, el *open redirect* o la *log injection*) |
+| Unitarias | `tests/unitarias/` | Modelo (`esta_vencida`, `to_dict`), validación, filtros, estadísticas, consultas del tablero, formato de fechas, datos de ejemplo, configuración y formato de logs, cada pieza por separado |
+| Integración | `tests/integracion/` | API REST y vistas web de punta a punta (HTTP → BD → respuesta): tablero, tabla, Kanban, 3 acciones por fila, toasts, formulario y gráficos; `/health`, `/metrics`, logs por petición, endpoints de demo |
+| Regresión | `tests/regresion/` | 20 pruebas marcadas con `@pytest.mark.regresion` que protegen reglas de negocio y **errores ya corregidos** (por ejemplo, el fallo de arranque que encontramos al levantar Docker, el *open redirect* o la *log injection*) |
 
 ```bash
 pip install -r requirements-dev.txt
@@ -374,12 +387,14 @@ python scripts/generar_trafico.py --duracion 120 --errores 30 --lentas 10   # in
 │   ├── config.py             # configuración por variables de entorno
 │   ├── models.py             # modelo Task
 │   ├── validacion.py         # reglas de validación
-│   ├── consultas.py          # filtros, búsqueda, vencidas, estadísticas
+│   ├── consultas.py          # filtros, búsqueda, vencidas, estadísticas, tablero
+│   ├── formato.py            # fechas en español para las plantillas
+│   ├── semilla.py            # comando "flask semilla" (datos de ejemplo)
 │   ├── metricas.py           # métricas Prometheus + log por petición
 │   ├── registro.py           # formato de logs
 │   ├── rutas/                # api.py, web.py, salud.py, demo.py
-│   ├── templates/            # vistas Jinja
-│   └── static/               # CSS
+│   ├── templates/            # Jinja: base, tablero, lista (tabla/Kanban), formulario, estadísticas
+│   └── static/               # css/estilos.css y js/ propios (sin CDN)
 ├── tests/                    # unitarias/, integracion/, regresion/
 ├── monitoreo/                # prometheus/ y grafana/ (provisioning + dashboards)
 ├── scripts/generar_trafico.py
