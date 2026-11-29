@@ -1,59 +1,94 @@
 {% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
 {% block titulo %}Estadísticas{% endblock %}
 {% block contenido %}
-<h1>Estadísticas</h1>
-
-<div class="indicadores">
-  <div class="indicador">
-    <div class="valor">{{ stats.total }}</div>
-    <div class="nombre">Tareas totales</div>
-  </div>
-  <div class="indicador exito">
-    <div class="valor">{{ stats.porcentaje_completadas }}%</div>
-    <div class="nombre">Completadas</div>
-  </div>
-  <div class="indicador">
-    <div class="valor">{{ stats.por_estado.pendiente }}</div>
-    <div class="nombre">Pendientes</div>
-  </div>
-  <div class="indicador">
-    <div class="valor">{{ stats.por_estado.en_progreso }}</div>
-    <div class="nombre">En progreso</div>
-  </div>
-  <div class="indicador alerta">
-    <div class="valor">{{ stats.vencidas }}</div>
-    <div class="nombre"><a href="{{ url_for('web.inicio', vencidas=1) }}">Vencidas</a></div>
+<div class="pagina-cabecera">
+  <div>
+    <h1>Estadísticas</h1>
+    <p>Distribución de las tareas por estado, prioridad y categoría. Las mismas cifras están en
+      <a href="{{ url_for('api.estadisticas') }}">/api/tasks/estadisticas</a> y en las métricas de Prometheus.</p>
   </div>
 </div>
 
-<div class="tarjeta">
-  <strong>Avance general</strong>
-  <div class="barra-progreso" style="margin-top:8px">
-    <span style="width: {{ stats.porcentaje_completadas }}%"></span>
+<section class="indicadores" aria-label="Resumen">
+  <div class="tarjeta indicador">
+    <div class="indicador-cabecera">Tareas totales <span class="indicador-icono">{{ ui.icono("capas") }}</span></div>
+    <div class="indicador-valor">{{ stats.total }}</div>
   </div>
-</div>
+  <div class="tarjeta indicador">
+    <div class="indicador-cabecera">Pendientes <span class="indicador-icono" style="--b: var(--c-pendiente)">{{ ui.icono("pendiente") }}</span></div>
+    <div class="indicador-valor">{{ stats.por_estado.pendiente }}</div>
+  </div>
+  <div class="tarjeta indicador">
+    <div class="indicador-cabecera">En progreso <span class="indicador-icono" style="--b: var(--c-en_progreso)">{{ ui.icono("progreso") }}</span></div>
+    <div class="indicador-valor">{{ stats.por_estado.en_progreso }}</div>
+  </div>
+  <div class="tarjeta indicador">
+    <div class="indicador-cabecera">Completadas <span class="indicador-icono" style="--b: var(--c-completada)">{{ ui.icono("check-circulo") }}</span></div>
+    <div class="indicador-valor">{{ stats.por_estado.completada }}</div>
+  </div>
+  <a class="tarjeta indicador {{ 'indicador-peligro' if stats.vencidas }}" href="{{ url_for('web.tareas', vencidas=1) }}">
+    <div class="indicador-cabecera">Vencidas <span class="indicador-icono" style="--b: var(--peligro)">{{ ui.icono("alerta") }}</span></div>
+    <div class="indicador-valor">{{ stats.vencidas }}</div>
+  </a>
+  <div class="tarjeta indicador">
+    <div class="indicador-cabecera">Completado <span class="indicador-icono" style="--b: var(--c-completada)">{{ ui.icono("grafico") }}</span></div>
+    <div class="indicador-valor">{{ stats.porcentaje_completadas }}%</div>
+    <div class="progreso"><span style="width: {{ stats.porcentaje_completadas }}%"></span></div>
+  </div>
+</section>
 
-<div class="secciones">
-  {% for titulo, conteo, nombres in [
-        ('Por estado', stats.por_estado, etiquetas_estado),
-        ('Por prioridad', stats.por_prioridad, {}),
-        ('Por categoría', stats.por_categoria, {})] %}
-  <div class="tarjeta">
-    <strong>{{ titulo }}</strong>
-    <div class="grafico-filas" style="margin-top:10px">
-      {% for clave, cantidad in conteo.items() %}
-      <div class="grafico-fila">
-        <span>{{ nombres.get(clave, clave)|capitalize }}</span>
-        <div class="barra-progreso">
-          <span style="width: {{ (cantidad * 100 / stats.total) if stats.total else 0 }}%"></span>
-        </div>
-        <span>{{ cantidad }}</span>
+<div class="rejilla-graficos">
+  <section class="tarjeta">
+    <div class="tarjeta-cabecera"><h2>{{ ui.icono("check-circulo") }}Por estado</h2></div>
+    <div class="dona-envoltura">
+      <div class="dona" style="background: conic-gradient({{ dona }})" role="img"
+           aria-label="Gráfico de dona: {% for e in estados %}{{ etiquetas_estado[e] }} {{ stats.por_estado[e] }}{{ ', ' if not loop.last }}{% endfor %}">
+        <div class="dona-centro"><strong>{{ stats.porcentaje_completadas }}%</strong><span>completado</span></div>
       </div>
-      {% else %}
-      <div class="descripcion">Sin datos todavía.</div>
+      <div class="leyenda-vertical">
+        {% for e in estados %}
+        <div class="leyenda-item">
+          <span><i style="background: var(--c-{{ e }})"></i>{{ etiquetas_estado[e] }}</span>
+          <span><b>{{ stats.por_estado[e] }}</b> · {{ porcentajes_estado[e] }}%</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="tarjeta">
+    <div class="tarjeta-cabecera"><h2>{{ ui.icono("alerta") }}Por prioridad</h2></div>
+    <div class="columnas-grafico" role="img"
+         aria-label="Gráfico de columnas: {% for p in prioridades %}{{ p }} {{ stats.por_prioridad[p] }}{{ ', ' if not loop.last }}{% endfor %}">
+      {% for p in prioridades %}
+      {% set cantidad = stats.por_prioridad[p] %}
+      <div class="columna-grafico">
+        <b>{{ cantidad }}</b>
+        <div class="pista"><div class="relleno" style="--b: var(--c-{{ p }}); height: {{ (cantidad * 100 / maximo_prioridad) if maximo_prioridad else 0 }}%"></div></div>
+      </div>
       {% endfor %}
     </div>
-  </div>
-  {% endfor %}
+    <div class="etiquetas-columnas">
+      {% for p in prioridades %}<span>{{ p|capitalize }}</span>{% endfor %}
+    </div>
+  </section>
+
+  <section class="tarjeta ancho-completo">
+    <div class="tarjeta-cabecera"><h2>{{ ui.icono("etiqueta") }}Por categoría</h2></div>
+    {% if categorias %}
+    <div class="barras-horizontales">
+      {% for nombre, cantidad, porcentaje in categorias %}
+      <div class="barra-h">
+        <span class="nombre">{{ nombre }}</span>
+        <div class="pista"><div class="relleno" style="width: {{ cantidad * 100 / maximo_categoria }}%"></div></div>
+        <span class="cifra"><b>{{ cantidad }}</b> · {{ porcentaje }}%</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="tarjeta-cuerpo sin-dato">Sin datos todavía. <a href="{{ url_for('web.nueva') }}">Crea una tarea</a> para ver los gráficos.</p>
+    {% endif %}
+  </section>
 </div>
 {% endblock %}

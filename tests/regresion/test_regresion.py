@@ -83,7 +83,40 @@ def test_completar_redirige_a_ruta_interna(client, crear_tarea):
         f"/tareas/{tarea.id}/completar", headers={"Referer": "https://sitio-malicioso.example"}
     )
     assert respuesta.status_code == 302
-    assert respuesta.location == "/"
+    assert respuesta.location == "/tareas"
+
+
+@pytest.mark.parametrize(
+    "datos",
+    [
+        {"origen": "https://sitio-malicioso.example"},
+        {"vista": "https://sitio-malicioso.example"},
+        {"vista": "//sitio-malicioso.example", "origen": "tareas"},
+    ],
+)
+def test_parametros_de_retorno_no_permiten_redireccion_abierta(client, crear_tarea, datos):
+    """Seguridad: los campos ocultos 'vista' y 'origen' solo aceptan valores de una
+    lista blanca; cualquier otro valor vuelve a la lista de tareas."""
+    tarea = crear_tarea()
+    respuesta = client.post(f"/tareas/{tarea.id}/completar", data=datos)
+    assert respuesta.location == "/tareas"
+
+
+def test_cambios_de_estado_desde_la_web_actualizan_metricas(client, crear_tarea):
+    """Rediseño de la UI: completar desde el Kanban (arrastrar) debe seguir sumando a
+    gestor_tareas_completadas_total, igual que el botón y la API."""
+    from app.metricas import TAREAS_COMPLETADAS
+
+    tarea = crear_tarea()
+    antes = TAREAS_COMPLETADAS._value.get()
+    client.post(f"/tareas/{tarea.id}/estado", data={"estado": "completada"})
+    client.post(f"/tareas/{tarea.id}/estado", data={"estado": "completada"})  # ya lo estaba
+    assert TAREAS_COMPLETADAS._value.get() == antes + 1
+
+
+def test_la_lista_sigue_respondiendo_en_la_ruta_antigua_de_filtros(client, tareas_variadas):
+    """Antes la lista estaba en "/": un enlace viejo como /?vencidas=1 no debe dar error."""
+    assert client.get("/?vencidas=1").status_code == 200
 
 
 def test_errores_de_la_api_siempre_en_json(client):

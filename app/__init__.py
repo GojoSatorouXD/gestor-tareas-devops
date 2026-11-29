@@ -33,6 +33,10 @@ def create_app(config_class=Config):
     app.register_blueprint(api_bp)
     app.register_blueprint(web_bp)
 
+    from .formato import registrar_filtros
+
+    registrar_filtros(app)
+
     from .metricas import registrar_metricas
 
     registrar_metricas(app)
@@ -46,6 +50,11 @@ def create_app(config_class=Config):
         log.warning("DEMO_MODE activo: endpoints /demo/error y /demo/lento habilitados")
 
     _registrar_manejadores_error(app)
+
+    # Comando "flask semilla" para cargar tareas de ejemplo realistas.
+    from .semilla import comando_semilla
+
+    app.cli.add_command(comando_semilla)
 
     with app.app_context():
         # Crea las tablas si no existen. Para un proyecto de este tamaño es más

@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block titulo %}Tablero{% endblock %}
+{% block contenido %}
+<div class="pagina-cabecera">
+  <div>
+    <h1>Tablero</h1>
+    <p>Resumen de tus tareas al {{ hoy|fecha_corta }}.</p>
+  </div>
+  <a class="boton boton-sec" href="{{ url_for('web.tareas', vista='kanban') }}">{{ ui.icono("kanban") }}Ver Kanban</a>
+</div>
+
+{% if stats.total == 0 %}
+<section class="tarjeta">
+  {{ ui.vacio("No hay tareas, crea la primera",
+              "Cuando registres tareas verás aquí el resumen, las que están por vencer y tu avance.") }}
+</section>
+{% else %}
+
+<section class="indicadores" aria-label="Resumen">
+  <a class="tarjeta indicador" href="{{ url_for('web.tareas') }}">
+    <div class="indicador-cabecera">Total <span class="indicador-icono">{{ ui.icono("capas") }}</span></div>
+    <div class="indicador-valor">{{ stats.total }}</div>
+    <div class="indicador-nota">tareas registradas</div>
+  </a>
+  <a class="tarjeta indicador" href="{{ url_for('web.tareas', estado='pendiente') }}">
+    <div class="indicador-cabecera">Pendientes <span class="indicador-icono" style="--b: var(--c-pendiente)">{{ ui.icono("pendiente") }}</span></div>
+    <div class="indicador-valor">{{ stats.por_estado.pendiente }}</div>
+    <div class="indicador-nota">sin empezar</div>
+  </a>
+  <a class="tarjeta indicador" href="{{ url_for('web.tareas', estado='en_progreso') }}">
+    <div class="indicador-cabecera">En progreso <span class="indicador-icono" style="--b: var(--c-en_progreso)">{{ ui.icono("progreso") }}</span></div>
+    <div class="indicador-valor">{{ stats.por_estado.en_progreso }}</div>
+    <div class="indicador-nota">en curso</div>
+  </a>
+  <a class="tarjeta indicador" href="{{ url_for('web.tareas', estado='completada') }}">
+    <div class="indicador-cabecera">Completadas <span class="indicador-icono" style="--b: var(--c-completada)">{{ ui.icono("check-circulo") }}</span></div>
+    <div class="indicador-valor">{{ stats.por_estado.completada }}</div>
+    <div class="indicador-nota">terminadas</div>
+  </a>
+  <a class="tarjeta indicador {{ 'indicador-peligro' if stats.vencidas }}" href="{{ url_for('web.tareas', vencidas=1) }}">
+    <div class="indicador-cabecera">Vencidas <span class="indicador-icono" style="--b: var(--peligro)">{{ ui.icono("alerta") }}</span></div>
+    <div class="indicador-valor">{{ stats.vencidas }}</div>
+    <div class="indicador-nota">{{ 'requieren atención' if stats.vencidas else 'todo al día' }}</div>
+  </a>
+  <div class="tarjeta indicador indicador-progreso">
+    <div class="indicador-cabecera">Completado <span class="indicador-icono" style="--b: var(--c-completada)">{{ ui.icono("grafico") }}</span></div>
+    <div class="indicador-valor">{{ stats.porcentaje_completadas }}%</div>
+    <div class="progreso" role="progressbar" aria-label="Porcentaje completado"
+         aria-valuenow="{{ stats.porcentaje_completadas }}" aria-valuemin="0" aria-valuemax="100">
+      <span style="width: {{ stats.porcentaje_completadas }}%"></span>
+    </div>
+  </div>
+</section>
+
+<div class="rejilla-tablero">
+  <div class="pila">
+    <section class="tarjeta">
+      <div class="tarjeta-cabecera">
+        <h2>{{ ui.icono("reloj") }}Próximas a vencer</h2>
+        <a href="{{ url_for('web.tareas') }}">Ver todas</a>
+      </div>
+      {% if proximas %}
+      <ul class="lista-compacta">
+        {% for t in proximas %}
+        <li>
+          <div>
+            <div class="titulo-tarea">{{ t.titulo }}</div>
+            <div class="meta">{{ ui.badge_prioridad(t.prioridad) }} {{ ui.badge_estado(t.estado) }} {{ ui.badge_categoria(t.categoria) }}</div>
+          </div>
+          {{ ui.fecha_limite(t, hoy) }}
+          {{ ui.acciones(t, origen="tablero") }}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="tarjeta-cuerpo sin-dato">No hay tareas con fecha límite próxima.</p>
+      {% endif %}
+    </section>
+
+    <section class="tarjeta">
+      <div class="tarjeta-cabecera">
+        <h2>{{ ui.icono("alerta") }}Vencidas</h2>
+        {% if stats.vencidas %}<a href="{{ url_for('web.tareas', vencidas=1) }}">Ver las {{ stats.vencidas }}</a>{% endif %}
+      </div>
+      {% if vencidas %}
+      <ul class="lista-compacta">
+        {% for t in vencidas %}
+        <li class="vencida">
+          <div>
+            <div class="titulo-tarea">{{ t.titulo }}</div>
+            <div class="meta">{{ ui.badge_vencida() }} {{ ui.badge_prioridad(t.prioridad) }} {{ ui.badge_categoria(t.categoria) }}</div>
+          </div>
+          {{ ui.fecha_limite(t, hoy) }}
+          {{ ui.acciones(t, origen="tablero") }}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="tarjeta-cuerpo sin-dato">¡Bien! No tienes tareas vencidas.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="pila">
+    <section class="tarjeta">
+      <div class="tarjeta-cabecera"><h2>{{ ui.icono("grafico") }}Distribución por estado</h2>
+        <a href="{{ url_for('web.estadisticas') }}">Estadísticas</a></div>
+      <div class="tarjeta-cuerpo">
+        <div class="barra-apilada" aria-hidden="true">
+          {% for e in estados %}{% if stats.por_estado[e] %}
+          <span style="width: {{ stats.por_estado[e] * 100 / stats.total }}%; background: var(--c-{{ e }})"></span>
+          {% endif %}{% endfor %}
+        </div>
+        <div class="leyenda">
+          {% for e in estados %}
+          <span class="leyenda-item"><i style="background: var(--c-{{ e }})"></i>{{ etiquetas_estado[e] }} <b>{{ stats.por_estado[e] }}</b></span>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <section class="tarjeta">
+      <div class="tarjeta-cabecera"><h2>{{ ui.icono("reabrir") }}Actividad reciente</h2></div>
+      <ul class="actividad">
+        {% for t in recientes %}
+        <li>
+          <span class="punto {{ t.estado }}"></span>
+          <div>
+            <a href="{{ url_for('web.editar', tarea_id=t.id) }}">{{ t.titulo }}</a>
+            <small>{{ etiquetas_estado[t.estado] }}{% if t.categoria %} · {{ t.categoria }}{% endif %}</small>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section class="tarjeta">
+      <div class="tarjeta-cabecera"><h2>{{ ui.icono("grafana") }}Observabilidad</h2></div>
+      <div class="enlaces-obs">
+        <a class="enlace-obs" href="{{ grafana_url }}" target="_blank" rel="noopener">{{ ui.icono("grafana") }}
+          <span>Grafana<small>Dashboard y alerta de errores</small></span>{{ ui.icono("externo", "icono-chico") }}</a>
+        <a class="enlace-obs" href="{{ prometheus_url }}" target="_blank" rel="noopener">{{ ui.icono("prometheus") }}
+          <span>Prometheus<small>Recolección de métricas</small></span>{{ ui.icono("externo", "icono-chico") }}</a>
+        <a class="enlace-obs" href="{{ url_for('salud.health') }}" target="_blank" rel="noopener">{{ ui.icono("salud") }}
+          <span>/health<small>Estado de la app y la base de datos</small></span>{{ ui.icono("externo", "icono-chico") }}</a>
+      </div>
+    </section>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

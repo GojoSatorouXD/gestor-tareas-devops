@@ -5,7 +5,7 @@ las imágenes en esta carpeta con el nombre indicado y marcar la casilla.
 
 | ✔ | Archivo | Qué debe verse | Dónde obtenerla |
 |---|---------|----------------|-----------------|
-| ☐ | `01-pruebas-local.png` | `pytest --cov=app` con 112 pruebas en verde y cobertura ~99 % | Terminal |
+| ☐ | `01-pruebas-local.png` | `pytest --cov=app` con 168 pruebas en verde y cobertura ~99 % | Terminal |
 | ☐ | `02-pruebas-regresion.png` | `pytest -m regresion -v` | Terminal |
 | ☐ | `03-ci-verde.png` | Ejecución del workflow **CI/CD** en `main` con los 4 jobs en verde | Actions → CI/CD |
 | ☐ | `04-ci-rojo.png` | Un PR con pruebas fallando y el job de publicación *skipped* | Actions (demo del guion, paso 4) |
@@ -16,8 +16,10 @@ las imágenes en esta carpeta con el nombre indicado y marcar la casilla.
 | ☐ | `09-code-scanning.png` | Alertas de Trivy, Gitleaks y CodeQL | Security → Code scanning |
 | ☐ | `10-dependabot.png` | PRs automáticos de Dependabot y alertas resueltas | Pull requests / Security → Dependabot |
 | ☐ | `11-compose-ps.png` | `docker compose ps` con los 4 servicios arriba | Terminal |
-| ☐ | `12-app-web.png` | Lista de tareas con filtros y una tarea vencida | http://localhost:8000 |
-| ☐ | `13-estadisticas.png` | Página de estadísticas | http://localhost:8000/estadisticas |
+| ☐ | `12-app-web.png` | Tablero con tarjetas de resumen, próximas a vencer y vencidas | http://localhost:8000 |
+| ☐ | `12b-tabla.png` | Lista en tabla con filtros, badges y una tarea vencida resaltada | http://localhost:8000/tareas |
+| ☐ | `12c-kanban.png` | Vista Kanban con las 3 columnas | http://localhost:8000/tareas?vista=kanban |
+| ☐ | `13-estadisticas.png` | Página de estadísticas con gráficos | http://localhost:8000/estadisticas |
 | ☐ | `14-prometheus-targets.png` | Target `gestor-app` en estado UP | http://localhost:9090/targets |
 | ☐ | `15-grafana-dashboard.png` | Dashboard con tráfico generado por el script | http://localhost:3000 |
 | ☐ | `16-grafana-alerta.png` | Alerta *Tasa de errores 5xx alta* en estado **Firing** | Grafana → Alerting → Alert rules |

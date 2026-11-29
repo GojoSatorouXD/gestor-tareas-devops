@@ -22,8 +22,10 @@
    docker compose up -d
    docker compose ps          # los 4 servicios "running", app "healthy"
    ```
-4. Cargar datos iniciales (1 minuto de tráfico normal):
+4. Cargar las tareas de ejemplo (23 tareas realistas con vencidas y próximas a vencer)
+   y luego 1 minuto de tráfico normal para que Grafana tenga datos:
    ```bash
+   docker compose exec app flask --app wsgi semilla --reiniciar
    python scripts/generar_trafico.py --duracion 60
    ```
 5. Dejar abiertas estas pestañas:
@@ -62,12 +64,18 @@
 
 ## 2. La aplicación funcionando — *Juan* (2 min)
 
-1. En http://localhost:8000:
-   - crear una tarea con fecha límite **ayer**: aparece resaltada como **Vencida**;
-   - usar los filtros (estado, prioridad, categoría, búsqueda, "solo vencidas");
-   - marcar una tarea como completada: ya no cuenta como vencida.
-2. Abrir **Estadísticas**: totales, % completadas y vencidas.
-3. Mostrar la API REST y el health check:
+1. **Tablero** (http://localhost:8000): tarjetas de resumen, % completado, próximas a vencer
+   y vencidas. Señalar la barra lateral: enlaces directos a Grafana, Prometheus y `/health`.
+2. **Tareas** en tabla:
+   - usar la barra de filtros (búsqueda, estado, prioridad, categoría, "Solo vencidas") y el contador;
+   - mostrar que cada fila tiene **siempre los mismos 3 botones** (Completar/Reabrir, Editar, Eliminar);
+   - completar una tarea vencida: aparece el aviso verde y ya no cuenta como vencida;
+   - eliminar: se abre el **modal de confirmación**.
+3. Cambiar a **Kanban** y arrastrar una tarjeta de *Pendiente* a *En progreso*.
+4. **Nueva tarea**: enviar el formulario vacío para mostrar la validación; luego crear una
+   con fecha límite **ayer**: aparece resaltada como **Vencida**.
+5. **Estadísticas**: gráficos por estado (dona), prioridad y categoría. Cambiar a modo oscuro con el botón de la luna.
+6. Mostrar la API REST y el health check:
    ```bash
    curl localhost:8000/api/tasks?vencidas=true
    curl localhost:8000/health
@@ -76,7 +84,7 @@
 ## 3. Pruebas automatizadas — *José Luis* (2 min)
 
 ```bash
-pytest --cov=app --cov-report=term-missing   # 112 pruebas, cobertura ~99 %
+pytest --cov=app --cov-report=term-missing   # 168 pruebas, cobertura ~99 %
 pytest -m regresion -v                       # solo las de regresión
 ruff check .                                 # lint
 ```

@@ -20,6 +20,12 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       # true habilita /demo/error y /demo/lento (solo para la sustentación).
       DEMO_MODE: ${DEMO_MODE:-false}
+      # Zona horaria del contenedor: define qué día es "hoy" para detectar tareas vencidas
+      # (en UTC, a las 7 p. m. de Colombia ya sería "mañana").
+      TZ: ${TZ:-America/Bogota}
+      # Enlaces de la barra lateral (los abre el navegador, por eso localhost).
+      GRAFANA_URL: ${GRAFANA_URL:-http://localhost:3000}
+      PROMETHEUS_URL: ${PROMETHEUS_URL:-http://localhost:9090}
     depends_on:
       db:
         # La app espera a que PostgreSQL acepte conexiones antes de arrancar.

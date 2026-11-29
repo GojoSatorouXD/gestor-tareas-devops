@@ -92,6 +92,7 @@
 - Pruebas: `pytest --cov=app --cov-report=term-missing` · solo regresión: `pytest -m regresion`
 - Lint y formato: `ruff check . && ruff format --check .`
 - Levantar todo: `docker compose up -d --build` (app :8000, Prometheus :9090, Grafana :3000)
+- Datos de ejemplo: `docker compose exec app flask --app wsgi semilla --reiniciar` (borra y carga 23 tareas)
 - Usar la imagen publicada: `docker compose pull app && docker compose up -d`
 - Logs: `docker compose logs -f app` · errores: `docker compose logs app | grep ERROR`
 - Tráfico para Grafana: `python scripts/generar_trafico.py --duracion 300` (incidente: `--errores 30 --lentas 10`, requiere `DEMO_MODE=true`)
@@ -99,4 +100,6 @@
 
 ## Estado (28/11/2026)
 - Etapas 0 a 9 completas y fusionadas en `main`. Guion de la sustentación en `DEMO.md`.
+- Interfaz rediseñada (rama `feature/rediseno-ui`): tablero en `/`, lista tabla/Kanban en `/tareas`,
+  CSS/JS propios en `app/static/`, modo claro/oscuro, comando `flask semilla`.
 - Pendiente manual: capturas en `evidencias/` y ensayo de la demo con ambos integrantes.
