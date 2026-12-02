@@ -20,7 +20,7 @@
    ```bash
    docker compose pull app
    docker compose up -d
-   docker compose ps          # los 4 servicios "running", app "healthy"
+   docker compose ps          # los 6 servicios "running", app "healthy"
    ```
 4. Cargar las tareas de ejemplo (23 tareas realistas con vencidas y próximas a vencer)
    y luego 1 minuto de tráfico normal para que Grafana tenga datos:
@@ -34,6 +34,7 @@
    | App | http://localhost:8000 |
    | Grafana | http://localhost:3000 (admin / la clave del `.env`) |
    | Prometheus | http://localhost:9090/targets |
+   | Grafana Explore (Loki) | http://localhost:3000/explore |
    | Repo | https://github.com/GojoSatorouXD/gestor-tareas-devops |
    | Actions | …/actions |
    | Paquete GHCR | https://github.com/GojoSatorouXD/gestor-tareas-devops/pkgs/container/gestor-tareas-devops |
@@ -202,14 +203,30 @@ gh pr create --title "Demo: dependencia vulnerable" --body "Trivy debe detectarl
    ```
    - Cada línea tiene **fecha y hora | nivel | origen | mensaje**.
    - Se ven el inicio y cierre de la app, cada petición (método, ruta, código, duración, IP) y las excepciones con su traza.
-7. Al detener el script de errores, la alerta vuelve a **Normal**.
+7. **Logs centralizados en Grafana (Loki)** — el tercer pilar en la misma herramienta:
+   - Bajar en el dashboard a la fila **Logs (Loki)**:
+     - *Logs por nivel*: la franja roja de **ERROR** crece justo cuando sube la tasa de 5xx
+       (métricas y logs cuentan la misma historia).
+     - *Solo errores y advertencias*: las líneas `GET /demo/error -> 500` y la excepción.
+   - En **Explore** (datasource *Loki*) escribir consultas LogQL:
+     ```logql
+     {servicio="app", nivel="ERROR"}
+     {servicio="app"} |= "/demo/error"
+     sum by (nivel) (count_over_time({servicio="app"}[1m]))
+     {servicio="db"}
+     ```
+   - Explicar el flujo: la app escribe en **stdout** → Docker guarda el log → **Alloy** lo lee por el
+     `docker.sock` (solo lectura), extrae el **nivel** → lo envía a **Loki** → **Grafana** lo consulta.
+     La app no cambió nada: es el mismo log de `docker compose logs app`.
+   - Opcional: http://localhost:12345 muestra el pipeline de Alloy (descubrir → etiquetar → enviar).
+8. Al detener el script de errores, la alerta vuelve a **Normal**.
 
 ## 8. Cierre: el flujo integrado — *ambos* (1 min)
 
 > "Un cambio de código pasa por lint, pruebas y controles de seguridad. Solo si todo está en
 > verde se construye, se prueba con PostgreSQL, se escanea y se publica la imagen en GHCR con
 > su hash. Esa misma imagen es la que corre con Docker Compose, y Prometheus y Grafana nos
-> dicen en tiempo real si está sana; los logs nos dicen por qué falla."
+> dicen en tiempo real si está sana; Loki nos muestra en el mismo Grafana los logs que dicen por qué falla."
 
 ---
 
@@ -220,5 +237,6 @@ gh pr create --title "Demo: dependencia vulnerable" --body "Trivy debe detectarl
 | Un contenedor no arranca | `docker compose logs <servicio>` y luego `docker compose up -d --force-recreate` |
 | El puerto 8000/3000/9090 está ocupado | Cerrar el programa que lo usa o cambiar el puerto en `docker-compose.yml` |
 | Grafana sin datos | Revisar http://localhost:9090/targets y generar tráfico |
+| Panel de logs vacío | `docker compose logs alloy` y `curl localhost:3100/ready` (Loki tarda ~15 s en estar listo) |
 | Empezar de cero | `docker compose down -v && docker compose up -d` (borra los datos) |
 | Sin internet para `pull` | `docker compose up -d --build` (construye la imagen localmente) |
