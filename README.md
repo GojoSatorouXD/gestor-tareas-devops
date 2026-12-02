@@ -54,6 +54,12 @@ y qué ya se venció.
   - **lista de tareas en tabla o Kanban** (arrastrar una tarjeta cambia su estado), con barra de filtros y contador;
   - siempre los mismos 3 botones por tarea (Completar/Reabrir, Editar, Eliminar), modal de confirmación y avisos (*toasts*);
   - formulario con validación visible, estadísticas con gráficos, diseño *responsive* y **modo claro/oscuro**.
+- **Detalle de cada tarea** (`/tareas/<id>`):
+  - **checklist (subtareas)** con **barra de progreso** (también visible en la tabla y el Kanban);
+  - **historial de cambios**: creación, ediciones campo a campo (`prioridad: media → alta`), cambios de estado y del checklist.
+- **Lista mejorada**: **búsqueda instantánea** (filtra mientras escribes, sin recargar), **ordenamiento por columnas** y **paginación** (10 / 25 / 50).
+- **Exportar a CSV y Excel** (`/tareas/exportar.csv|xlsx`) con los mismos filtros y orden de la lista; protegido contra *CSV/formula injection*.
+- Página **Acerca del proyecto** (`/acerca`) con el diagrama del flujo DevOps y la versión desplegada.
 - **API REST JSON** con las mismas reglas que la interfaz web.
 - **Datos de ejemplo realistas** con el comando `flask semilla` (tareas de universidad, trabajo, personal y devops).
 - **`/health`** para healthchecks y **`/metrics`** para Prometheus.
@@ -62,12 +68,15 @@ y qué ya se venció.
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `GET` | `/api/tasks` | Lista tareas. Filtros: `?estado=&prioridad=&categoria=&q=&vencidas=true` |
+| `GET` | `/api/tasks` | Lista tareas. Filtros: `?estado=&prioridad=&categoria=&q=&vencidas=true`; orden: `?orden=titulo\|categoria\|prioridad\|estado\|fecha\|creada&dir=asc\|desc` |
 | `POST` | `/api/tasks` | Crea una tarea (JSON) → `201` |
 | `GET` | `/api/tasks/<id>` | Consulta una tarea → `200` / `404` |
 | `PUT` / `PATCH` | `/api/tasks/<id>` | Actualiza (total o parcial) → `200` / `400` / `404` |
 | `DELETE` | `/api/tasks/<id>` | Elimina → `204` |
 | `GET` | `/api/tasks/estadisticas` | Estadísticas en JSON |
+| `GET` / `POST` | `/api/tasks/<id>/subtareas` | Checklist con su progreso / agregar un paso (`{"texto": "..."}`) |
+| `PATCH` / `DELETE` | `/api/tasks/<id>/subtareas/<sid>` | Marcar (`{"hecha": true}`), renombrar o eliminar un paso |
+| `GET` | `/api/tasks/<id>/historial` | Historial de cambios (del más reciente al más antiguo) |
 | `GET` | `/health` | `200 {"status":"ok"}` o `503` si la BD no responde |
 | `GET` | `/metrics` | Métricas en formato Prometheus |
 | `GET` | `/demo/error`, `/demo/lento` | Simulan incidentes. **Solo con `DEMO_MODE=true`** |
@@ -139,13 +148,19 @@ flowchart TB
         metricas["metricas.py<br/>/metrics + log por petición"]
         consultas["consultas.py<br/>filtros, vencidas, estadísticas"]
         validacion["validacion.py<br/>reglas de datos"]
-        modelo["models.py<br/>Task (SQLAlchemy)"]
+        historial["historial.py<br/>registro de cambios"]
+        exportar["exportar.py<br/>CSV y Excel"]
+        modelo["models.py<br/>Task, Subtarea, Cambio"]
     end
     web --> consultas
     api --> consultas
     web --> validacion
     api --> validacion
     consultas --> modelo
+    web --> historial
+    api --> historial
+    web --> exportar
+    historial --> modelo
     metricas --> consultas
     modelo --> pg[(PostgreSQL)]
 ```
@@ -161,7 +176,10 @@ flowchart TB
 | **Etiqueta `ruta` = plantilla de la ruta** | `/api/tasks/<int:tarea_id>` en vez de `/api/tasks/57`: así no se crea una serie de métricas por cada id (alta cardinalidad). |
 | **Interfaz sin frameworks ni CDN** | CSS y JS propios en `app/static/`: la demo funciona sin internet y no hay dependencias de terceros que Trivy o Dependabot deban vigilar. El JS es *mejora progresiva*: sin él, todo funciona con formularios normales. |
 | **Redirecciones con lista blanca** | Tras una acción se vuelve a la tabla, al Kanban o al tablero según campos ocultos validados contra una lista fija; nunca a una URL enviada por el usuario (evita *open redirect*). |
-| **`db.create_all()` al arrancar** | Más simple que las migraciones (Alembic) para un modelo de una sola tabla. |
+| **`db.create_all()` al arrancar** | Más simple que las migraciones (Alembic). Las tablas nuevas de la v1.0.0 (`subtareas`, `cambios`) se crean solas; no se alteraron columnas existentes. |
+| **El contrato de la API no cambia** | Las subtareas y el historial tienen sus propios recursos; `GET /api/tasks/<id>` devuelve los mismos campos de siempre (prueba de regresión). |
+| **Búsqueda instantánea del lado del servidor** | El JavaScript pide la misma página con `fetch()` y reemplaza solo los resultados: el filtrado sigue en un solo lugar (Python) y la URL se puede compartir. |
+| **Paginar en Python** | La misma lista filtrada sirve para la tabla, el Kanban y la exportación; con cientos de tareas es suficiente. |
 
 ---
 
@@ -169,7 +187,7 @@ flowchart TB
 
 | Área | Herramienta |
 |------|-------------|
-| Lenguaje y framework | Python 3.12, Flask 3, Jinja2 |
+| Lenguaje y framework | Python 3.12, Flask 3, Jinja2, openpyxl (Excel) |
 | Persistencia | PostgreSQL 16, SQLAlchemy 2 (Flask-SQLAlchemy); SQLite en memoria para pruebas |
 | Servidor de producción | Gunicorn |
 | Pruebas y calidad | pytest, pytest-cov, ruff |
@@ -387,7 +405,11 @@ python scripts/generar_trafico.py --duracion 120 --errores 30 --lentas 10   # in
 ├── app/                      # Aplicación Flask
 │   ├── __init__.py           # factory create_app(), manejadores de error
 │   ├── config.py             # configuración por variables de entorno
-│   ├── models.py             # modelo Task
+│   ├── models.py             # modelos Task, Subtarea (checklist) y Cambio (historial)
+│   ├── historial.py          # registro del historial de cambios
+│   ├── exportar.py           # exportación a CSV y Excel
+│   ├── acerca.py             # contenido de la página "Acerca del proyecto"
+│   ├── version.py            # versión semántica de la app
 │   ├── validacion.py         # reglas de validación
 │   ├── consultas.py          # filtros, búsqueda, vencidas, estadísticas, tablero
 │   ├── formato.py            # fechas en español para las plantillas
@@ -395,7 +417,7 @@ python scripts/generar_trafico.py --duracion 120 --errores 30 --lentas 10   # in
 │   ├── metricas.py           # métricas Prometheus + log por petición
 │   ├── registro.py           # formato de logs
 │   ├── rutas/                # api.py, web.py, salud.py, demo.py
-│   ├── templates/            # Jinja: base, tablero, lista (tabla/Kanban), formulario, estadísticas
+│   ├── templates/            # Jinja: base, tablero, lista, detalle, formulario, estadísticas, acerca
 │   └── static/               # css/estilos.css y js/ propios (sin CDN)
 ├── tests/                    # unitarias/, integracion/, regresion/
 ├── monitoreo/                # prometheus/ y grafana/ (provisioning + dashboards)
