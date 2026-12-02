@@ -104,7 +104,7 @@ flowchart LR
         sec["Seguridad<br/>Gitleaks + Trivy deps"]
         build["Build imagen<br/>+ prueba de humo<br/>(Compose + PostgreSQL)"]
         trivy["Trivy imagen"]
-        push["Push a GHCR<br/>latest + sha-commit"]
+        push["Push a GHCR<br/>latest + sha-commit<br/>+ versión (tag vX.Y.Z)"]
         lint --> build
         test --> build
         sec --> build
@@ -126,13 +126,18 @@ flowchart LR
         app["app<br/>Flask + Gunicorn<br/>:8000"]
         db[("PostgreSQL 16<br/>:5432")]
         prom["Prometheus<br/>:9090"]
-        graf["Grafana<br/>:3000<br/>dashboard + alerta"]
+        graf["Grafana<br/>:3000<br/>dashboard + alerta + logs"]
+        alloy["Grafana Alloy<br/>(lee docker.sock)"]
+        loki[("Loki<br/>:3100")]
         app --> db
         prom -->|scrape /metrics cada 5 s| app
         graf -->|PromQL| prom
+        alloy -->|logs de los contenedores| loki
+        graf -->|LogQL| loki
     end
 
     app -->|logs stdout| logs["docker compose logs app"]
+    app -. stdout .-> alloy
     user["🧑 Usuario<br/>navegador / API"] --> app
 ```
 
@@ -194,7 +199,8 @@ flowchart TB
 | Contenedores | Docker (multi-stage, usuario no-root), Docker Compose |
 | CI/CD | GitHub Actions, GitHub Container Registry (GHCR) |
 | Seguridad | Gitleaks, Trivy, CodeQL, Dependabot, secret scanning de GitHub |
-| Observabilidad | prometheus-client, Prometheus 3, Grafana 12, logging de Python |
+| Observabilidad | prometheus-client, Prometheus 3, Grafana 12, Loki 3.6, Grafana Alloy, logging de Python |
+| Versionado | Versionado semántico (`app/version.py`), [CHANGELOG.md](CHANGELOG.md), GitHub Releases |
 
 ---
 
@@ -221,10 +227,12 @@ docker compose exec app flask --app wsgi semilla --reiniciar
 | Aplicación | http://localhost:8000 | Tablero web; lista en `/tareas` (tabla o Kanban) y API en `/api/tasks` |
 | Métricas | http://localhost:8000/metrics | Formato Prometheus |
 | Prometheus | http://localhost:9090 | `Status → Targets` muestra la app en estado UP |
-| Grafana | http://localhost:3000 | `admin` / `admin` (o lo definido en `.env`). Dashboard de inicio ya cargado |
+| Grafana | http://localhost:3000 | `admin` / `admin` (o lo definido en `.env`). Dashboard de inicio ya cargado (métricas + logs) |
+| Loki | http://localhost:3100/ready | Base de datos de logs (se consulta desde Grafana → Explore) |
+| Alloy | http://localhost:12345 | Interfaz del agente que envía los logs a Loki |
 
 ```bash
-docker compose ps             # estado de los 4 servicios
+docker compose ps             # estado de los 6 servicios
 docker compose logs -f app    # logs de la aplicación
 docker compose down           # detener (los datos se conservan)
 docker compose down -v        # detener y borrar los datos
@@ -236,8 +244,11 @@ docker compose down -v        # detener y borrar los datos
 docker compose pull app
 docker compose up -d
 ```
-La imagen es pública: `ghcr.io/gojosatorouxd/gestor-tareas-devops:latest`
-(también existe una etiqueta `sha-<commit>` por cada versión publicada).
+La imagen es pública: `ghcr.io/gojosatorouxd/gestor-tareas-devops:latest`.
+También existen `sha-<commit>` por cada publicación y etiquetas de versión (`1.0.0`, `1.0`):
+```bash
+IMAGEN_APP=ghcr.io/gojosatorouxd/gestor-tareas-devops:1.0.0 docker compose up -d
+```
 
 ### Opción C — Desarrollo local sin Docker
 
@@ -289,7 +300,7 @@ El CI además hace una **prueba de humo** con la imagen real contra PostgreSQL.
 
 ## 6. CI/CD con GitHub Actions
 
-Archivo: [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml). Se ejecuta en cada **push a `main`**, en cada **Pull Request** y de forma manual.
+Archivo: [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml). Se ejecuta en cada **push a `main`**, en cada **tag de versión** (`v1.0.0`), en cada **Pull Request** y de forma manual.
 
 ```
 lint ───────┐
@@ -298,6 +309,8 @@ seguridad ──┘    1. build de la imagen
                  2. prueba de humo: docker compose (app + PostgreSQL) → /health, POST y GET
                  3. Trivy escanea la imagen → SARIF + bloqueo si hay CRITICAL corregibles
                  4. push a GHCR con etiquetas latest y sha-<commit>   (solo en main)
+                    + 1.0.0 y 1.0 cuando el push es un tag v1.0.0
+pruebas ─────────► insignia-cobertura: guarda el % real en la rama "badges" (solo en main)
 ```
 
 - **Integración continua (CI):**
@@ -308,7 +321,8 @@ seguridad ──┘    1. build de la imagen
   - En los PR la imagen se construye y se prueba, pero **no** se publica.
 - **Etiquetas de la imagen:**
   - `latest`: la última versión de `main`;
-  - `sha-<commit>`: identifica exactamente qué código generó la imagen; sirve para auditar y para volver atrás (*rollback*).
+  - `sha-<commit>`: identifica exactamente qué código generó la imagen; sirve para auditar y para volver atrás (*rollback*);
+  - `1.0.0` y `1.0`: versión semántica, solo al publicar un release (el job verifica antes que el tag coincida con `app/version.py`).
 - **Buenas prácticas aplicadas:**
   - permisos mínimos (`contents: read`; `packages: write` solo en la publicación);
   - caché de pip y de capas Docker;
@@ -317,6 +331,24 @@ seguridad ──┘    1. build de la imagen
   - los reportes de pruebas y cobertura quedan como artefacto.
 
 Imagen publicada: **https://github.com/GojoSatorouXD/gestor-tareas-devops/pkgs/container/gestor-tareas-devops**
+
+### Versiones y releases
+
+El proyecto usa **versionado semántico** (`MAYOR.MENOR.PARCHE`) y documenta cada versión en
+[`CHANGELOG.md`](CHANGELOG.md). Versión actual: **1.0.0** ([release](https://github.com/GojoSatorouXD/gestor-tareas-devops/releases/tag/v1.0.0)).
+
+```bash
+# 1. En una rama: subir el número en app/version.py y agregar la sección en CHANGELOG.md
+# 2. Pull Request -> CI en verde -> merge a main
+gh release create v1.1.0 --target main --title "v1.1.0" --notes-file notas.md
+# 3. El tag dispara el pipeline: verifica la versión y publica la imagen :1.1.0 y :1.1
+```
+
+La versión desplegada se ve en la barra lateral de la app, en `/acerca` y en Prometheus con
+`gestor_app_info{version="1.0.0"}`.
+
+Las **insignias** del inicio de este README son reales: estado del pipeline, cobertura que
+publica el propio CI en la rama `badges`, último release y paquete en GHCR.
 
 ---
 
@@ -359,12 +391,13 @@ Más detalle en [`SECURITY.md`](SECURITY.md). Además, la imagen corre con el us
 | `gestor_tareas_creadas_total` / `_completadas_total` / `_eliminadas_total` | Counter | Actividad de negocio |
 | `gestor_tareas{estado}` | Gauge | Tareas actuales por estado (leído de la BD) |
 | `gestor_tareas_vencidas` | Gauge | Tareas vencidas actuales |
+| `gestor_app_info{version}` | Info | Versión de la app desplegada |
 
 ### Prometheus y Grafana (provisionados)
 - **Prometheus** ([`monitoreo/prometheus/prometheus.yml`](monitoreo/prometheus/prometheus.yml)) lee `app:8000/metrics` cada 5 s.
 - **Grafana** arranca ya configurado, sin clics manuales:
-  - **datasource** de Prometheus;
-  - **dashboard** *Gestor de Tareas – Observabilidad*: estado de la app, peticiones/s, % de errores 5xx, latencia p95, tráfico por ruta, errores por código y métricas de negocio;
+  - **datasources** de Prometheus (métricas) y **Loki** (logs);
+  - **dashboard** *Gestor de Tareas – Observabilidad*: estado de la app, peticiones/s, % de errores 5xx, latencia p95, tráfico por ruta, errores por código, métricas de negocio y una fila **Logs (Loki)** (logs por nivel, logs de la app y solo errores/advertencias);
   - **alerta** *Tasa de errores 5xx alta*: más del 5 % de errores durante 30 s.
 
 ### Logs
@@ -388,6 +421,27 @@ Cada línea tiene **fecha y hora | nivel | origen | mensaje**:
 docker compose logs -f app                    # en vivo
 docker compose logs app | grep ERROR          # solo errores
 docker compose logs app --since 10m           # últimos 10 minutos
+```
+
+### Logs centralizados con Loki
+
+```
+app (stdout) ──► Docker ──► Grafana Alloy ──► Loki ──► Grafana (dashboard y Explore)
+                          (docker.sock, solo lectura)
+```
+
+- **Grafana Alloy** ([`monitoreo/alloy/config.alloy`](monitoreo/alloy/config.alloy)) es el reemplazo oficial de Promtail.
+  Descubre los contenedores del proyecto, agrega las etiquetas `servicio`, `contenedor` y `nivel`
+  (extraída del formato del log) y los envía a Loki. La app no cambió: sigue escribiendo en stdout.
+- **Loki** ([`monitoreo/loki/config.yml`](monitoreo/loki/config.yml)) guarda los logs 7 días.
+- Se eligió Alloy y no el *driver* `loki` de Docker porque el driver exige instalar un plugin en cada
+  máquina, lo que rompería el "un solo `docker compose up`".
+
+Consultas LogQL útiles (Grafana → Explore → Loki):
+```logql
+{servicio="app", nivel="ERROR"}                         # solo errores de la app
+{servicio="app"} |= "/api/tasks"                        # líneas que contienen un texto
+sum by (nivel) (count_over_time({servicio="app"}[1m]))  # líneas por minuto y nivel
 ```
 
 ### Generar tráfico e incidentes
@@ -420,19 +474,20 @@ python scripts/generar_trafico.py --duracion 120 --errores 30 --lentas 10   # in
 │   ├── templates/            # Jinja: base, tablero, lista, detalle, formulario, estadísticas, acerca
 │   └── static/               # css/estilos.css y js/ propios (sin CDN)
 ├── tests/                    # unitarias/, integracion/, regresion/
-├── monitoreo/                # prometheus/ y grafana/ (provisioning + dashboards)
+├── monitoreo/                # prometheus/, loki/, alloy/ y grafana/ (provisioning + dashboards)
 ├── scripts/generar_trafico.py
 ├── .github/
 │   ├── workflows/ci-cd.yml   # CI/CD + Gitleaks + Trivy
 │   ├── workflows/codeql.yml  # CodeQL
 │   └── dependabot.yml
 ├── Dockerfile                # multi-stage, usuario no-root, healthcheck
-├── docker-compose.yml        # app + PostgreSQL + Prometheus + Grafana
+├── docker-compose.yml        # app + PostgreSQL + Prometheus + Loki + Alloy + Grafana
 ├── gunicorn.conf.py
 ├── pyproject.toml            # pytest, cobertura y ruff
 ├── requirements.txt / requirements-dev.txt
 ├── .env.example              # variables de entorno documentadas (sin secretos)
-├── DEMO.md                   # guion de la sustentación
+├── CHANGELOG.md              # versiones (versionado semántico)
+├── DEMO.md                   # guion de la sustentación y preguntas probables
 ├── SECURITY.md               # controles de seguridad
 └── evidencias/               # capturas de funcionamiento
 ```
