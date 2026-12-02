@@ -10,6 +10,7 @@ from .models import ESTADOS, PRIORIDADES
 
 MAX_TITULO = 120
 MAX_CATEGORIA = 50
+MAX_SUBTAREA = 200
 
 
 def validar_tarea(datos, parcial=False):
@@ -66,3 +67,13 @@ def validar_tarea(datos, parcial=False):
             limpios["categoria"] = categoria or None
 
     return limpios, errores
+
+
+def validar_subtarea(texto):
+    """Valida el texto de un paso del checklist. Devuelve ``(texto_limpio, error)``."""
+    texto = str(texto or "").strip()
+    if not texto:
+        return None, "El paso del checklist no puede estar vacío."
+    if len(texto) > MAX_SUBTAREA:
+        return None, f"El paso no puede superar {MAX_SUBTAREA} caracteres."
+    return texto, None

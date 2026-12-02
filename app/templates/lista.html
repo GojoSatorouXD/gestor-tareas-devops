@@ -85,8 +85,9 @@
                data-id="{{ t.id }}" data-estado="{{ t.estado }}"
                data-url-estado="{{ url_for('web.mover', tarea_id=t.id) }}">
         <div>
-          <div class="titulo-tarea">{{ t.titulo }}</div>
+          <div class="titulo-tarea"><a href="{{ url_for('web.detalle', tarea_id=t.id) }}" draggable="false">{{ t.titulo }}</a></div>
           {% if t.descripcion %}<div class="descripcion-tarea">{{ t.descripcion }}</div>{% endif %}
+          {{ ui.progreso_mini(t) }}
         </div>
         <div class="meta">
           {{ ui.badge_prioridad(t.prioridad) }}
@@ -131,8 +132,9 @@
         {% set vencida = t.esta_vencida(hoy) %}
         <tr class="{{ 'fila-vencida' if vencida }} {{ 'fila-completada' if t.estado == 'completada' }}">
           <td>
-            <div class="titulo-tarea">{{ t.titulo }}</div>
+            <div class="titulo-tarea"><a href="{{ url_for('web.detalle', tarea_id=t.id) }}">{{ t.titulo }}</a></div>
             {% if t.descripcion %}<div class="descripcion-tarea" title="{{ t.descripcion }}">{{ t.descripcion }}</div>{% endif %}
+            {{ ui.progreso_mini(t) }}
           </td>
           <td>{{ ui.badge_categoria(t.categoria) if t.categoria else '' }}{% if not t.categoria %}<span class="sin-dato">—</span>{% endif %}</td>
           <td>{{ ui.badge_prioridad(t.prioridad) }}</td>

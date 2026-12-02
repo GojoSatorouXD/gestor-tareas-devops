@@ -12,6 +12,10 @@
 | POST /tareas/<id>/eliminar    | Elimina (con modal de confirmación)           |
 | GET  /estadisticas            | Gráficos por estado, prioridad y categoría    |
 | GET  /tareas/exportar.<fmt>   | Descarga CSV o Excel con los filtros actuales |
+| GET  /tareas/<id>             | Detalle: checklist con progreso e historial   |
+| POST /tareas/<id>/subtareas   | Agrega un paso al checklist                   |
+| POST .../subtareas/<s>/alternar | Marca o desmarca un paso                    |
+| POST .../subtareas/<s>/eliminar | Elimina un paso                             |
 """
 
 import logging
@@ -41,9 +45,10 @@ from ..consultas import (
 )
 from ..exportar import FORMATOS, a_csv, a_excel, describir_filtros
 from ..extensions import db
+from ..historial import instantanea, registrar, registrar_edicion
 from ..metricas import registrar_cambio_estado, registrar_creacion, registrar_eliminacion
-from ..models import ESTADOS, ETIQUETAS_ESTADO, PRIORIDADES, Task
-from ..validacion import MAX_CATEGORIA, MAX_TITULO, validar_tarea
+from ..models import ESTADOS, ETIQUETAS_ESTADO, PRIORIDADES, Subtarea, Task
+from ..validacion import MAX_CATEGORIA, MAX_SUBTAREA, MAX_TITULO, validar_subtarea, validar_tarea
 
 bp = Blueprint("web", __name__)
 log = logging.getLogger("gestor")
@@ -52,6 +57,13 @@ CAMPOS = ("titulo", "descripcion", "prioridad", "estado", "fecha_limite", "categ
 VISTAS = ("tabla", "kanban")
 # Categorías sugeridas en el formulario (además de las que ya existen en la BD).
 CATEGORIAS_SUGERIDAS = ("universidad", "trabajo", "personal", "devops")
+# Títulos de cada tipo de entrada del historial.
+NOMBRES_ACCION = {
+    "creada": "Creada",
+    "editada": "Editada",
+    "estado": "Cambio de estado",
+    "subtarea": "Checklist",
+}
 
 
 @bp.app_context_processor
@@ -75,15 +87,18 @@ def _vista(valor):
     return valor if valor in VISTAS else "tabla"
 
 
-def _volver():
+def _volver(tarea_id=None):
     """Destino después de una acción.
 
     Se arma con url_for a partir de valores de una lista blanca (no se usa
     request.referrer ni una URL enviada por el usuario): así no hay
     redirecciones abiertas, un hallazgo típico de CodeQL.
     """
-    if request.form.get("origen") == "tablero":
+    origen = request.form.get("origen")
+    if origen == "tablero":
         return redirect(url_for("web.tablero"))
+    if origen == "detalle" and tarea_id is not None:
+        return redirect(url_for("web.detalle", tarea_id=tarea_id))
     vista = _vista(request.form.get("vista"))
     if vista == "kanban":
         return redirect(url_for("web.tareas", vista="kanban"))
@@ -148,6 +163,7 @@ def nueva():
         if not errores:
             tarea = Task(**limpios)
             db.session.add(tarea)
+            registrar(tarea, "creada", "Tarea creada desde la web")
             db.session.commit()
             registrar_creacion()
             log.info("Tarea creada id=%s titulo=%r (web)", tarea.id, tarea.titulo)
@@ -166,14 +182,15 @@ def editar(tarea_id):
         datos = _datos_formulario()
         limpios, errores = validar_tarea(datos)
         if not errores:
-            estado_anterior = tarea.estado
+            antes = instantanea(tarea)
             for campo, valor in limpios.items():
                 setattr(tarea, campo, valor)
+            registrar_edicion(tarea, antes)
             db.session.commit()
-            registrar_cambio_estado(estado_anterior, tarea.estado)
+            registrar_cambio_estado(antes["estado"], tarea.estado)
             log.info("Tarea actualizada id=%s (web)", tarea.id)
             flash(f"Cambios guardados en «{tarea.titulo}».", "exito")
-            return redirect(url_for("web.tareas"))
+            return redirect(url_for("web.detalle", tarea_id=tarea.id))
         flash("No se pudo guardar: revisa los campos marcados.", "error")
     else:
         datos = tarea.to_dict()
@@ -182,8 +199,10 @@ def editar(tarea_id):
 
 
 def _cambiar_estado(tarea, nuevo):
+    antes = instantanea(tarea)
     anterior = tarea.estado
     tarea.estado = nuevo
+    registrar_edicion(tarea, antes)
     db.session.commit()
     registrar_cambio_estado(anterior, nuevo)
     log.info("Tarea id=%s cambió de estado: %s -> %s (web)", tarea.id, anterior, nuevo)
@@ -194,7 +213,7 @@ def completar(tarea_id):
     tarea = db.get_or_404(Task, tarea_id)
     _cambiar_estado(tarea, "completada")
     flash(f"Tarea «{tarea.titulo}» completada.", "exito")
-    return _volver()
+    return _volver(tarea.id)
 
 
 @bp.post("/tareas/<int:tarea_id>/reabrir")
@@ -202,7 +221,7 @@ def reabrir(tarea_id):
     tarea = db.get_or_404(Task, tarea_id)
     _cambiar_estado(tarea, "pendiente")
     flash(f"Tarea «{tarea.titulo}» reabierta.", "info")
-    return _volver()
+    return _volver(tarea.id)
 
 
 @bp.post("/tareas/<int:tarea_id>/estado")
@@ -284,3 +303,72 @@ def exportar(formato):
         mimetype=FORMATOS[formato],
         headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
     )
+
+
+# --- Detalle de una tarea: checklist (subtareas) e historial -----------------
+
+
+@bp.get("/tareas/<int:tarea_id>")
+def detalle(tarea_id):
+    tarea = db.get_or_404(Task, tarea_id)
+    return render_template(
+        "detalle.html",
+        tarea=tarea,
+        hoy=date.today(),
+        max_subtarea=MAX_SUBTAREA,
+        nombres_accion=NOMBRES_ACCION,
+    )
+
+
+def _subtarea_de(tarea, subtarea_id):
+    """La subtarea debe pertenecer a la tarea de la URL (si no, 404)."""
+    subtarea = db.session.get(Subtarea, subtarea_id)
+    if subtarea is None or subtarea.tarea_id != tarea.id:
+        abort(404)
+    return subtarea
+
+
+def _ir_al_checklist(tarea):
+    return redirect(url_for("web.detalle", tarea_id=tarea.id, _anchor="checklist"))
+
+
+@bp.post("/tareas/<int:tarea_id>/subtareas")
+def agregar_subtarea(tarea_id):
+    tarea = db.get_or_404(Task, tarea_id)
+    texto, error = validar_subtarea(request.form.get("texto"))
+    if error:
+        flash(error, "error")
+        return _ir_al_checklist(tarea)
+    tarea.subtareas.append(Subtarea(texto=texto))
+    registrar(tarea, "subtarea", f"Paso agregado: «{texto}»")
+    db.session.commit()
+    log.info("Subtarea agregada a la tarea id=%s (web)", tarea.id)
+    return _ir_al_checklist(tarea)
+
+
+@bp.post("/tareas/<int:tarea_id>/subtareas/<int:subtarea_id>/alternar")
+def alternar_subtarea(tarea_id, subtarea_id):
+    tarea = db.get_or_404(Task, tarea_id)
+    subtarea = _subtarea_de(tarea, subtarea_id)
+    subtarea.hecha = not subtarea.hecha
+    accion = "completado" if subtarea.hecha else "desmarcado"
+    registrar(tarea, "subtarea", f"Paso {accion}: «{subtarea.texto}»")
+    db.session.commit()
+    progreso = tarea.progreso
+    if (
+        progreso["total"]
+        and progreso["hechas"] == progreso["total"]
+        and tarea.estado != "completada"
+    ):
+        flash("¡Checklist completo! Ya puedes marcar la tarea como completada.", "exito")
+    return _ir_al_checklist(tarea)
+
+
+@bp.post("/tareas/<int:tarea_id>/subtareas/<int:subtarea_id>/eliminar")
+def eliminar_subtarea(tarea_id, subtarea_id):
+    tarea = db.get_or_404(Task, tarea_id)
+    subtarea = _subtarea_de(tarea, subtarea_id)
+    registrar(tarea, "subtarea", f"Paso eliminado: «{subtarea.texto}»")
+    tarea.subtareas.remove(subtarea)
+    db.session.commit()
+    return _ir_al_checklist(tarea)
