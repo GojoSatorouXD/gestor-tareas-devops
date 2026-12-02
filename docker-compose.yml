@@ -1,4 +1,5 @@
-# Entorno completo del Gestor de Tareas: app + PostgreSQL + Prometheus + Grafana.
+# Entorno completo del Gestor de Tareas:
+#   app + PostgreSQL + Prometheus (métricas) + Loki y Alloy (logs) + Grafana (visualización).
 #   docker compose up --build      -> construye la imagen localmente y levanta todo
 #   docker compose pull app && docker compose up -d   -> usa la imagen publicada en GHCR
 #
@@ -71,6 +72,36 @@ services:
       - app
     restart: unless-stopped
 
+  # --- Logs centralizados: Alloy lee los logs de los contenedores y los guarda en Loki ---
+  loki:
+    image: grafana/loki:3.6.4
+    container_name: gestor-loki
+    command: -config.file=/etc/loki/config.yml
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./monitoreo/loki/config.yml:/etc/loki/config.yml:ro
+      - datos-loki:/loki
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:v1.12.2
+    container_name: gestor-alloy
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    ports:
+      - "12345:12345" # interfaz web de Alloy (ver el pipeline de logs)
+    volumes:
+      - ./monitoreo/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # Solo lectura: Alloy consulta a Docker la lista de contenedores y sus logs.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+    restart: unless-stopped
+
   grafana:
     image: grafana/grafana:12.2.1
     container_name: gestor-grafana
@@ -85,15 +116,17 @@ services:
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/gestor-tareas.json
       GF_USERS_DEFAULT_LANGUAGE: es-ES
     volumes:
-      # Provisioning: datasource, dashboard y alerta se cargan solos al arrancar.
+      # Provisioning: datasources (Prometheus y Loki), dashboard y alerta se cargan solos.
       - ./monitoreo/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoreo/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - datos-grafana:/var/lib/grafana
     depends_on:
       - prometheus
+      - loki
     restart: unless-stopped
 
 volumes:
   datos-postgres:
   datos-prometheus:
   datos-grafana:
+  datos-loki:

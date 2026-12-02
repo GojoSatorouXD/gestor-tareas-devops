@@ -1,0 +1,63 @@
+// Grafana Alloy: agente que recolecta los logs de los contenedores y los envía a Loki.
+// (Alloy es el reemplazo oficial de Promtail, que llegó a fin de soporte.)
+//
+//   contenedores de Docker --(docker.sock)--> Alloy --(HTTP push)--> Loki <-- Grafana
+//
+// Lee los mismos logs que muestra "docker compose logs": la app no cambia nada,
+// sigue escribiendo en stdout.
+
+// 1. Descubrir los contenedores de ESTE proyecto (etiqueta que pone docker compose).
+discovery.docker "contenedores" {
+  host = "unix:///var/run/docker.sock"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=gestor-tareas"]
+  }
+}
+
+// 2. Etiquetas para buscar en Grafana: servicio (app, db, grafana...) y contenedor.
+discovery.relabel "contenedores" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "servicio"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "contenedor"
+  }
+}
+
+// 3. Leer los logs de cada contenedor.
+loki.source.docker "contenedores" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.contenedores.targets
+  relabel_rules = discovery.relabel.contenedores.rules
+  labels        = {proyecto = "gestor-tareas"}
+  forward_to    = [loki.process.niveles.receiver]
+}
+
+// 4. Extraer el nivel (INFO, WARNING, ERROR) del formato de log de la app:
+//    "2026-12-03 10:15:02,123 | INFO | gestor | Tarea creada id=5"
+loki.process "niveles" {
+  stage.regex {
+    expression = "^\\S+ \\S+ \\| (?P<nivel>[A-Z]+) \\|"
+  }
+
+  stage.labels {
+    values = {nivel = ""}
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+// 5. Enviar a Loki (nombre del servicio en la red de docker compose).
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
