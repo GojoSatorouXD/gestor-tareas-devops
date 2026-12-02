@@ -3,7 +3,8 @@
 | Ruta                          | Vista                                         |
 |-------------------------------|-----------------------------------------------|
 | GET  /                        | Tablero: resumen, próximas a vencer, vencidas |
-| GET  /tareas                  | Lista en tabla o Kanban (?vista=kanban)       |
+| GET  /tareas                  | Lista en tabla o Kanban (?vista=kanban), con  |
+|                               | ?orden=&dir= y ?pagina=&por_pagina=           |
 | GET/POST /tareas/nueva        | Formulario de creación                        |
 | GET/POST /tareas/<id>/editar  | Formulario de edición                         |
 | POST /tareas/<id>/completar   | Marca como completada                         |
@@ -11,26 +12,48 @@
 | POST /tareas/<id>/estado      | Cambia el estado (arrastrar en el Kanban)     |
 | POST /tareas/<id>/eliminar    | Elimina (con modal de confirmación)           |
 | GET  /estadisticas            | Gráficos por estado, prioridad y categoría    |
+| GET  /acerca                  | Acerca del proyecto: flujo DevOps (diagrama)  |
+| GET  /tareas/exportar.<fmt>   | Descarga CSV o Excel con los filtros actuales |
+| GET  /tareas/<id>             | Detalle: checklist con progreso e historial   |
+| POST /tareas/<id>/subtareas   | Agrega un paso al checklist                   |
+| POST .../subtareas/<s>/alternar | Marca o desmarca un paso                    |
+| POST .../subtareas/<s>/eliminar | Elimina un paso                             |
 """
 
 import logging
 from datetime import date
 
-from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    Response,
+    abort,
+    current_app,
+    flash,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 
+from .. import acerca as contenido_acerca
 from ..consultas import (
+    TAMANOS_PAGINA,
     actividad_reciente,
     calcular_estadisticas,
     categorias_existentes,
     filtrar_tareas,
     filtros_desde_args,
+    orden_desde_args,
+    paginar,
     proximas_a_vencer,
     tareas_vencidas,
 )
+from ..exportar import FORMATOS, a_csv, a_excel, describir_filtros
 from ..extensions import db
+from ..historial import instantanea, registrar, registrar_edicion
 from ..metricas import registrar_cambio_estado, registrar_creacion, registrar_eliminacion
-from ..models import ESTADOS, ETIQUETAS_ESTADO, PRIORIDADES, Task
-from ..validacion import MAX_CATEGORIA, MAX_TITULO, validar_tarea
+from ..models import ESTADOS, ETIQUETAS_ESTADO, PRIORIDADES, Subtarea, Task
+from ..validacion import MAX_CATEGORIA, MAX_SUBTAREA, MAX_TITULO, validar_subtarea, validar_tarea
 
 bp = Blueprint("web", __name__)
 log = logging.getLogger("gestor")
@@ -39,6 +62,13 @@ CAMPOS = ("titulo", "descripcion", "prioridad", "estado", "fecha_limite", "categ
 VISTAS = ("tabla", "kanban")
 # Categorías sugeridas en el formulario (además de las que ya existen en la BD).
 CATEGORIAS_SUGERIDAS = ("universidad", "trabajo", "personal", "devops")
+# Títulos de cada tipo de entrada del historial.
+NOMBRES_ACCION = {
+    "creada": "Creada",
+    "editada": "Editada",
+    "estado": "Cambio de estado",
+    "subtarea": "Checklist",
+}
 
 
 @bp.app_context_processor
@@ -50,6 +80,7 @@ def datos_comunes():
         "etiquetas_estado": ETIQUETAS_ESTADO,
         "grafana_url": current_app.config.get("GRAFANA_URL"),
         "prometheus_url": current_app.config.get("PROMETHEUS_URL"),
+        "repo_url": current_app.config.get("REPO_URL"),
     }
 
 
@@ -62,15 +93,18 @@ def _vista(valor):
     return valor if valor in VISTAS else "tabla"
 
 
-def _volver():
+def _volver(tarea_id=None):
     """Destino después de una acción.
 
     Se arma con url_for a partir de valores de una lista blanca (no se usa
     request.referrer ni una URL enviada por el usuario): así no hay
     redirecciones abiertas, un hallazgo típico de CodeQL.
     """
-    if request.form.get("origen") == "tablero":
+    origen = request.form.get("origen")
+    if origen == "tablero":
         return redirect(url_for("web.tablero"))
+    if origen == "detalle" and tarea_id is not None:
+        return redirect(url_for("web.detalle", tarea_id=tarea_id))
     vista = _vista(request.form.get("vista"))
     if vista == "kanban":
         return redirect(url_for("web.tareas", vista="kanban"))
@@ -107,15 +141,39 @@ def tablero():
 @bp.get("/tareas")
 def tareas():
     filtros = filtros_desde_args(request.args)
-    lista = filtrar_tareas(**filtros)
+    orden, direccion = orden_desde_args(request.args)
+    lista = filtrar_tareas(**filtros, orden=orden, direccion=direccion)
     vista = _vista(request.args.get("vista"))
     columnas = {estado: [t for t in lista if t.estado == estado] for estado in ESTADOS}
+    # La tabla se pagina; el Kanban muestra todas las tareas filtradas.
+    pagina = paginar(lista, request.args.get("pagina", 1), request.args.get("por_pagina", 10))
     # Enlaces del selector Tabla/Kanban que conservan los filtros actuales.
     args = request.args.to_dict()
     urls_vista = {v: url_for("web.tareas", **{**args, "vista": v}) for v in VISTAS}
+
+    def url_lista(**cambios):
+        """URL de la lista conservando los parámetros actuales (None quita uno)."""
+        nuevos = {**args, **cambios}
+        return url_for("web.tareas", **{k: v for k, v in nuevos.items() if v is not None})
+
+    def url_orden(columna):
+        """Clic en un encabezado: ordena por esa columna; otro clic invierte el sentido."""
+        siguiente = "desc" if orden == columna and direccion == "asc" else "asc"
+        return url_lista(orden=columna, dir=siguiente, pagina=None)
+
+    # La descarga usa los mismos filtros y orden (sin vista ni paginación).
+    args_exportar = {k: v for k, v in args.items() if k not in ("vista", "pagina", "por_pagina")}
+    urls_exportar = {f: url_for("web.exportar", formato=f, **args_exportar) for f in FORMATOS}
     return render_template(
         "lista.html",
         tareas=lista,
+        pagina=pagina,
+        orden=orden,
+        direccion=direccion,
+        url_lista=url_lista,
+        url_orden=url_orden,
+        urls_exportar=urls_exportar,
+        tamanos_pagina=TAMANOS_PAGINA,
         columnas=columnas,
         vista=vista,
         urls_vista=urls_vista,
@@ -135,6 +193,7 @@ def nueva():
         if not errores:
             tarea = Task(**limpios)
             db.session.add(tarea)
+            registrar(tarea, "creada", "Tarea creada desde la web")
             db.session.commit()
             registrar_creacion()
             log.info("Tarea creada id=%s titulo=%r (web)", tarea.id, tarea.titulo)
@@ -153,14 +212,15 @@ def editar(tarea_id):
         datos = _datos_formulario()
         limpios, errores = validar_tarea(datos)
         if not errores:
-            estado_anterior = tarea.estado
+            antes = instantanea(tarea)
             for campo, valor in limpios.items():
                 setattr(tarea, campo, valor)
+            registrar_edicion(tarea, antes)
             db.session.commit()
-            registrar_cambio_estado(estado_anterior, tarea.estado)
+            registrar_cambio_estado(antes["estado"], tarea.estado)
             log.info("Tarea actualizada id=%s (web)", tarea.id)
             flash(f"Cambios guardados en «{tarea.titulo}».", "exito")
-            return redirect(url_for("web.tareas"))
+            return redirect(url_for("web.detalle", tarea_id=tarea.id))
         flash("No se pudo guardar: revisa los campos marcados.", "error")
     else:
         datos = tarea.to_dict()
@@ -169,8 +229,10 @@ def editar(tarea_id):
 
 
 def _cambiar_estado(tarea, nuevo):
+    antes = instantanea(tarea)
     anterior = tarea.estado
     tarea.estado = nuevo
+    registrar_edicion(tarea, antes)
     db.session.commit()
     registrar_cambio_estado(anterior, nuevo)
     log.info("Tarea id=%s cambió de estado: %s -> %s (web)", tarea.id, anterior, nuevo)
@@ -181,7 +243,7 @@ def completar(tarea_id):
     tarea = db.get_or_404(Task, tarea_id)
     _cambiar_estado(tarea, "completada")
     flash(f"Tarea «{tarea.titulo}» completada.", "exito")
-    return _volver()
+    return _volver(tarea.id)
 
 
 @bp.post("/tareas/<int:tarea_id>/reabrir")
@@ -189,7 +251,7 @@ def reabrir(tarea_id):
     tarea = db.get_or_404(Task, tarea_id)
     _cambiar_estado(tarea, "pendiente")
     flash(f"Tarea «{tarea.titulo}» reabierta.", "info")
-    return _volver()
+    return _volver(tarea.id)
 
 
 @bp.post("/tareas/<int:tarea_id>/estado")
@@ -248,4 +310,110 @@ def estadisticas():
         categorias=[(nombre, c, _porcentaje(c, total)) for nombre, c in categorias],
         maximo_categoria=categorias[0][1] if categorias else 0,
         maximo_prioridad=maximo_prioridad,
+    )
+
+
+@bp.get("/tareas/exportar.<formato>")
+def exportar(formato):
+    """Descarga la lista filtrada y ordenada (los mismos parámetros que /tareas)."""
+    if formato not in FORMATOS:
+        abort(404)
+    filtros = filtros_desde_args(request.args)
+    orden, direccion = orden_desde_args(request.args)
+    lista = filtrar_tareas(**filtros, orden=orden, direccion=direccion)
+    hoy = date.today()
+    if formato == "csv":
+        contenido = a_csv(lista, hoy)
+    else:
+        contenido = a_excel(lista, describir_filtros(filtros, orden, direccion), hoy)
+    nombre = f"tareas-{hoy.isoformat()}.{formato}"
+    log.info("Exportación %s: %s tareas", formato, len(lista))
+    return Response(
+        contenido,
+        mimetype=FORMATOS[formato],
+        headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
+    )
+
+
+# --- Detalle de una tarea: checklist (subtareas) e historial -----------------
+
+
+@bp.get("/tareas/<int:tarea_id>")
+def detalle(tarea_id):
+    tarea = db.get_or_404(Task, tarea_id)
+    return render_template(
+        "detalle.html",
+        tarea=tarea,
+        hoy=date.today(),
+        max_subtarea=MAX_SUBTAREA,
+        nombres_accion=NOMBRES_ACCION,
+    )
+
+
+def _subtarea_de(tarea, subtarea_id):
+    """La subtarea debe pertenecer a la tarea de la URL (si no, 404)."""
+    subtarea = db.session.get(Subtarea, subtarea_id)
+    if subtarea is None or subtarea.tarea_id != tarea.id:
+        abort(404)
+    return subtarea
+
+
+def _ir_al_checklist(tarea):
+    return redirect(url_for("web.detalle", tarea_id=tarea.id, _anchor="checklist"))
+
+
+@bp.post("/tareas/<int:tarea_id>/subtareas")
+def agregar_subtarea(tarea_id):
+    tarea = db.get_or_404(Task, tarea_id)
+    texto, error = validar_subtarea(request.form.get("texto"))
+    if error:
+        flash(error, "error")
+        return _ir_al_checklist(tarea)
+    tarea.subtareas.append(Subtarea(texto=texto))
+    registrar(tarea, "subtarea", f"Paso agregado: «{texto}»")
+    db.session.commit()
+    log.info("Subtarea agregada a la tarea id=%s (web)", tarea.id)
+    return _ir_al_checklist(tarea)
+
+
+@bp.post("/tareas/<int:tarea_id>/subtareas/<int:subtarea_id>/alternar")
+def alternar_subtarea(tarea_id, subtarea_id):
+    tarea = db.get_or_404(Task, tarea_id)
+    subtarea = _subtarea_de(tarea, subtarea_id)
+    subtarea.hecha = not subtarea.hecha
+    accion = "completado" if subtarea.hecha else "desmarcado"
+    registrar(tarea, "subtarea", f"Paso {accion}: «{subtarea.texto}»")
+    db.session.commit()
+    progreso = tarea.progreso
+    if (
+        progreso["total"]
+        and progreso["hechas"] == progreso["total"]
+        and tarea.estado != "completada"
+    ):
+        flash("¡Checklist completo! Ya puedes marcar la tarea como completada.", "exito")
+    return _ir_al_checklist(tarea)
+
+
+@bp.post("/tareas/<int:tarea_id>/subtareas/<int:subtarea_id>/eliminar")
+def eliminar_subtarea(tarea_id, subtarea_id):
+    tarea = db.get_or_404(Task, tarea_id)
+    subtarea = _subtarea_de(tarea, subtarea_id)
+    registrar(tarea, "subtarea", f"Paso eliminado: «{subtarea.texto}»")
+    tarea.subtareas.remove(subtarea)
+    db.session.commit()
+    return _ir_al_checklist(tarea)
+
+
+@bp.get("/acerca")
+def acerca():
+    config = current_app.config
+    return render_template(
+        "acerca.html",
+        pasos=contenido_acerca.PASOS,
+        recorrido=contenido_acerca.RECORRIDO,
+        requisitos=contenido_acerca.REQUISITOS,
+        enlaces=contenido_acerca.enlaces(
+            config["REPO_URL"], config["GRAFANA_URL"], config["PROMETHEUS_URL"]
+        ),
+        version=config.get("VERSION"),
     )

@@ -2,6 +2,15 @@
 {% import "_macros.html" as ui with context %}
 {% block titulo %}Tareas{% endblock %}
 {% block contenido %}
+{# Encabezado de columna ordenable: enlace que alterna ascendente/descendente. #}
+{% macro encabezado(columna, texto, clase="") -%}
+{% set activa = orden == columna %}
+<th scope="col" class="{{ clase }}" {% if activa %}aria-sort="{{ 'ascending' if direccion == 'asc' else 'descending' }}"{% endif %}>
+  <a class="ordenar {{ 'activa' if activa }}" href="{{ url_orden(columna) }}" title="Ordenar por {{ texto|lower }}">
+    {{ texto }}<span class="flecha" aria-hidden="true">{{ ('↑' if direccion == 'asc' else '↓') if activa else '↕' }}</span>
+  </a>
+</th>
+{%- endmacro %}
 <div class="pagina-cabecera">
   <div>
     <h1>Tareas</h1>
@@ -42,20 +51,28 @@
     <input name="vencidas" type="checkbox" value="1" {{ 'checked' if filtros.solo_vencidas }}>Solo vencidas
   </label>
   <button class="boton" type="submit">{{ ui.icono("filtro") }}Filtrar</button>
-  {% if hay_filtros %}
-  <a class="boton boton-fantasma" href="{{ url_for('web.tareas', vista=vista) }}">{{ ui.icono("x") }}Limpiar</a>
-  {% endif %}
+  <a class="boton boton-fantasma" id="limpiar-filtros" href="{{ url_for('web.tareas', vista=vista) }}" {{ 'hidden' if not hay_filtros }}>{{ ui.icono("x") }}Limpiar</a>
 </form>
 
+{# Todo lo que está dentro de #resultados se reemplaza al buscar, ordenar o paginar
+   sin recargar la página (búsqueda instantánea en app.js). #}
+<div id="resultados" data-hay-filtros="{{ 'si' if hay_filtros else 'no' }}">
 <div class="barra-resultados">
   <p class="contador" aria-live="polite">
     <strong>{{ tareas|length }}</strong> {{ 'tarea' if tareas|length == 1 else 'tareas' }}
     {{ 'con los filtros aplicados' if hay_filtros else 'en total' }}
   </p>
+  <div class="barra-derecha">
+  <div class="exportar" role="group" aria-label="Exportar la lista">
+    <span>{{ ui.icono("descargar", "icono-chico") }}Exportar</span>
+    <a href="{{ urls_exportar.csv }}" download>CSV</a>
+    <a href="{{ urls_exportar.xlsx }}" download>Excel</a>
+  </div>
   <nav class="selector-vista" aria-label="Cambiar vista">
     <a href="{{ urls_vista.tabla }}" {{ 'aria-current=true' if vista == 'tabla' }}>{{ ui.icono("tabla", "icono-chico") }}Tabla</a>
     <a href="{{ urls_vista.kanban }}" {{ 'aria-current=true' if vista == 'kanban' }}>{{ ui.icono("kanban", "icono-chico") }}Kanban</a>
   </nav>
+  </div>
 </div>
 
 {% if not tareas %}
@@ -85,8 +102,9 @@
                data-id="{{ t.id }}" data-estado="{{ t.estado }}"
                data-url-estado="{{ url_for('web.mover', tarea_id=t.id) }}">
         <div>
-          <div class="titulo-tarea">{{ t.titulo }}</div>
+          <div class="titulo-tarea"><a href="{{ url_for('web.detalle', tarea_id=t.id) }}" draggable="false">{{ t.titulo }}</a></div>
           {% if t.descripcion %}<div class="descripcion-tarea">{{ t.descripcion }}</div>{% endif %}
+          {{ ui.progreso_mini(t) }}
         </div>
         <div class="meta">
           {{ ui.badge_prioridad(t.prioridad) }}
@@ -118,21 +136,22 @@
       </colgroup>
       <thead>
         <tr>
-          <th scope="col">Tarea</th>
-          <th scope="col" class="col-categoria">Categoría</th>
-          <th scope="col" class="col-prioridad">Prioridad</th>
-          <th scope="col" class="col-estado">Estado</th>
-          <th scope="col" class="col-fecha">Fecha límite</th>
+          {{ encabezado("titulo", "Tarea") }}
+          {{ encabezado("categoria", "Categoría", "col-categoria") }}
+          {{ encabezado("prioridad", "Prioridad", "col-prioridad") }}
+          {{ encabezado("estado", "Estado", "col-estado") }}
+          {{ encabezado("fecha", "Fecha límite", "col-fecha") }}
           <th scope="col" class="col-acciones">Acciones</th>
         </tr>
       </thead>
       <tbody>
-        {% for t in tareas %}
+        {% for t in pagina.elementos %}
         {% set vencida = t.esta_vencida(hoy) %}
         <tr class="{{ 'fila-vencida' if vencida }} {{ 'fila-completada' if t.estado == 'completada' }}">
           <td>
-            <div class="titulo-tarea">{{ t.titulo }}</div>
+            <div class="titulo-tarea"><a href="{{ url_for('web.detalle', tarea_id=t.id) }}">{{ t.titulo }}</a></div>
             {% if t.descripcion %}<div class="descripcion-tarea" title="{{ t.descripcion }}">{{ t.descripcion }}</div>{% endif %}
+            {{ ui.progreso_mini(t) }}
           </td>
           <td>{{ ui.badge_categoria(t.categoria) if t.categoria else '' }}{% if not t.categoria %}<span class="sin-dato">—</span>{% endif %}</td>
           <td>{{ ui.badge_prioridad(t.prioridad) }}</td>
@@ -149,6 +168,25 @@
       </tbody>
     </table>
   </div>
+  <nav class="paginacion" aria-label="Paginación">
+    <p>Mostrando <strong>{{ pagina.desde }}–{{ pagina.hasta }}</strong> de <strong>{{ pagina.total }}</strong></p>
+    <div class="paginas">
+      {% if pagina.anterior %}<a class="boton boton-sec boton-chico" href="{{ url_lista(pagina=pagina.anterior) }}" rel="prev">‹ Anterior</a>
+      {% else %}<span class="boton boton-sec boton-chico" aria-disabled="true">‹ Anterior</span>{% endif %}
+      {% for n in range(1, pagina.paginas + 1) %}
+      <a class="numero-pagina" href="{{ url_lista(pagina=n) }}" {{ 'aria-current=page' if n == pagina.pagina }}>{{ n }}</a>
+      {% endfor %}
+      {% if pagina.siguiente %}<a class="boton boton-sec boton-chico" href="{{ url_lista(pagina=pagina.siguiente) }}" rel="next">Siguiente ›</a>
+      {% else %}<span class="boton boton-sec boton-chico" aria-disabled="true">Siguiente ›</span>{% endif %}
+    </div>
+    <div class="por-pagina">
+      Por página:
+      {% for n in tamanos_pagina %}
+      <a href="{{ url_lista(por_pagina=n, pagina=None) }}" {{ 'aria-current=true' if n == pagina.por_pagina }}>{{ n }}</a>
+      {% endfor %}
+    </div>
+  </nav>
 </section>
 {% endif %}
+</div>
 {% endblock %}

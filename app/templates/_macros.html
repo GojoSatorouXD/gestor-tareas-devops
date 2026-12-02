@@ -68,6 +68,17 @@
 </div>
 {%- endmacro %}
 
+{# Barra de progreso pequeña del checklist (solo si la tarea tiene subtareas). #}
+{% macro progreso_mini(tarea) -%}
+{% set p = tarea.progreso %}
+{% if p.total %}
+<div class="progreso-mini" title="Checklist: {{ p.hechas }} de {{ p.total }} pasos">
+  <div class="progreso" aria-hidden="true"><span style="width: {{ p.porcentaje }}%"></span></div>
+  <span>{{ p.hechas }}/{{ p.total }}</span>
+</div>
+{% endif %}
+{%- endmacro %}
+
 {# Estado vacío ilustrado. #}
 {% macro vacio(titulo, texto, con_filtros=false) -%}
 <div class="vacio">

@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block titulo %}{{ tarea.titulo }}{% endblock %}
+{% block contenido %}
+{% set progreso = tarea.progreso %}
+{% set vencida = tarea.esta_vencida(hoy) %}
+<nav class="migas" aria-label="Ruta de navegación">
+  <a href="{{ url_for('web.tareas') }}">Tareas</a><span aria-hidden="true">/</span><span>Detalle</span>
+</nav>
+
+<div class="pagina-cabecera">
+  <div>
+    <h1 class="titulo-detalle">{{ tarea.titulo }}</h1>
+    <div class="meta">
+      {{ ui.badge_estado(tarea.estado) }}
+      {{ ui.badge_prioridad(tarea.prioridad) }}
+      {% if vencida %}{{ ui.badge_vencida() }}{% endif %}
+      {{ ui.badge_categoria(tarea.categoria) }}
+    </div>
+  </div>
+  {{ ui.acciones(tarea, origen="detalle") }}
+</div>
+
+<div class="rejilla-tablero">
+  <div class="pila">
+    <section class="tarjeta">
+      <header class="tarjeta-cabecera"><h2>Descripción</h2></header>
+      <div class="tarjeta-cuerpo">
+        {% if tarea.descripcion %}<p class="texto-largo">{{ tarea.descripcion }}</p>
+        {% else %}<p class="sin-dato">Sin descripción.</p>{% endif %}
+      </div>
+    </section>
+
+    <section class="tarjeta" id="checklist" aria-labelledby="titulo-checklist">
+      <header class="tarjeta-cabecera">
+        <h2 id="titulo-checklist">Checklist</h2>
+        <span class="contador-checklist">{{ progreso.hechas }} de {{ progreso.total }} pasos</span>
+      </header>
+      <div class="tarjeta-cuerpo">
+        <div class="progreso-checklist">
+          <div class="progreso" role="progressbar" aria-label="Avance del checklist"
+               aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progreso.porcentaje }}">
+            <span style="width: {{ progreso.porcentaje }}%"></span>
+          </div>
+          <strong>{{ progreso.porcentaje }} %</strong>
+        </div>
+
+        {% if tarea.subtareas %}
+        <ul class="checklist">
+          {% for s in tarea.subtareas %}
+          <li class="{{ 'hecha' if s.hecha }}">
+            <form method="post" action="{{ url_for('web.alternar_subtarea', tarea_id=tarea.id, subtarea_id=s.id) }}">
+              <button type="submit" class="casilla" role="checkbox" aria-checked="{{ 'true' if s.hecha else 'false' }}"
+                      aria-label="{{ 'Desmarcar' if s.hecha else 'Marcar' }} «{{ s.texto }}»">{{ ui.icono("check", "icono-chico") }}</button>
+            </form>
+            <span class="texto-paso">{{ s.texto }}</span>
+            <form method="post" action="{{ url_for('web.eliminar_subtarea', tarea_id=tarea.id, subtarea_id=s.id) }}">
+              <button type="submit" class="accion accion-eliminar" data-tip="Quitar paso" aria-label="Quitar «{{ s.texto }}»">{{ ui.icono("x", "icono-chico") }}</button>
+            </form>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="sin-dato">Divide la tarea en pasos pequeños para ver tu avance.</p>
+        {% endif %}
+
+        <form class="agregar-paso" method="post" action="{{ url_for('web.agregar_subtarea', tarea_id=tarea.id) }}">
+          <label class="solo-lectores" for="texto-paso">Nuevo paso</label>
+          <input id="texto-paso" name="texto" required maxlength="{{ max_subtarea }}" placeholder="Agregar un paso, ej.: Revisar con el equipo">
+          <button class="boton" type="submit">{{ ui.icono("mas") }}Agregar</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <div class="pila">
+    <section class="tarjeta">
+      <header class="tarjeta-cabecera"><h2>Datos</h2></header>
+      <dl class="datos-tarea">
+        <dt>Fecha límite</dt>
+        <dd>{% if tarea.fecha_limite %}{{ tarea.fecha_limite|fecha_corta }} · {{ ui.fecha_limite(tarea, hoy) }}{% else %}<span class="sin-dato">Sin fecha</span>{% endif %}</dd>
+        <dt>Categoría</dt><dd>{{ tarea.categoria or '—' }}</dd>
+        <dt>Creada</dt><dd>{{ tarea.creada_en|fecha_hora }}</dd>
+        <dt>Última modificación</dt><dd>{{ tarea.actualizada_en|fecha_hora }}</dd>
+        <dt>API</dt><dd><a href="{{ url_for('api.obtener', tarea_id=tarea.id) }}"><code>/api/tasks/{{ tarea.id }}</code></a></dd>
+      </dl>
+    </section>
+
+    <section class="tarjeta" aria-labelledby="titulo-historial">
+      <header class="tarjeta-cabecera"><h2 id="titulo-historial">Historial de cambios</h2></header>
+      {% if tarea.cambios %}
+      <ol class="historial">
+        {% for c in tarea.cambios %}
+        <li class="historial-{{ c.accion }}">
+          <span class="historial-punto" aria-hidden="true"></span>
+          <div>
+            <strong>{{ nombres_accion.get(c.accion, c.accion) }}</strong>
+            {% if c.detalle %}<p>{{ c.detalle }}</p>{% endif %}
+            <time datetime="{{ c.fecha.isoformat() }}">{{ c.fecha|fecha_hora }}</time>
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <div class="tarjeta-cuerpo"><p class="sin-dato">Esta tarea todavía no tiene cambios registrados.</p></div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

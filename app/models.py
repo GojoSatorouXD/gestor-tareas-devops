@@ -1,4 +1,12 @@
-"""Modelo de datos: la tabla de tareas."""
+"""Modelo de datos: tareas, subtareas (checklist) e historial de cambios.
+
+Relaciones (una tarea tiene muchas subtareas y muchos cambios):
+
+    tasks 1 ──< subtareas        tasks 1 ──< cambios
+
+Al eliminar una tarea se eliminan también sus subtareas y su historial
+(``cascade="all, delete-orphan"``).
+"""
 
 from datetime import UTC, date, datetime
 
@@ -34,6 +42,33 @@ class Task(db.Model):
         db.DateTime(timezone=True), nullable=False, default=_ahora, onupdate=_ahora
     )
 
+    # selectin: al listar tareas, las subtareas de todas se cargan en UNA consulta extra
+    # (y no una consulta por tarea, el problema "N+1").
+    subtareas = db.relationship(
+        "Subtarea",
+        back_populates="tarea",
+        cascade="all, delete-orphan",
+        order_by="Subtarea.id",
+        lazy="selectin",
+    )
+    cambios = db.relationship(
+        "Cambio",
+        back_populates="tarea",
+        cascade="all, delete-orphan",
+        order_by="(Cambio.fecha.desc(), Cambio.id.desc())",
+    )
+
+    @property
+    def progreso(self):
+        """Avance del checklist: {'total': 4, 'hechas': 1, 'porcentaje': 25}."""
+        total = len(self.subtareas)
+        hechas = sum(1 for s in self.subtareas if s.hecha)
+        return {
+            "total": total,
+            "hechas": hechas,
+            "porcentaje": round(hechas * 100 / total) if total else 0,
+        }
+
     def esta_vencida(self, hoy=None):
         """Una tarea está vencida si su fecha límite ya pasó y no está completada."""
         hoy = hoy or date.today()
@@ -60,3 +95,53 @@ class Task(db.Model):
 
     def __repr__(self):
         return f"<Task {self.id} {self.titulo!r}>"
+
+
+class Subtarea(db.Model):
+    """Un paso del checklist de una tarea (por ejemplo, "Hacer las diapositivas")."""
+
+    __tablename__ = "subtareas"
+
+    id = db.Column(db.Integer, primary_key=True)
+    tarea_id = db.Column(
+        db.Integer, db.ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    texto = db.Column(db.String(200), nullable=False)
+    hecha = db.Column(db.Boolean, nullable=False, default=False)
+    creada_en = db.Column(db.DateTime(timezone=True), nullable=False, default=_ahora)
+
+    tarea = db.relationship("Task", back_populates="subtareas")
+
+    def to_dict(self):
+        return {"id": self.id, "tarea_id": self.tarea_id, "texto": self.texto, "hecha": self.hecha}
+
+    def __repr__(self):
+        return f"<Subtarea {self.id} {self.texto!r}>"
+
+
+class Cambio(db.Model):
+    """Una entrada del historial de una tarea: qué pasó y cuándo."""
+
+    __tablename__ = "cambios"
+
+    id = db.Column(db.Integer, primary_key=True)
+    tarea_id = db.Column(
+        db.Integer, db.ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    fecha = db.Column(db.DateTime(timezone=True), nullable=False, default=_ahora)
+    # creada | editada | estado | subtarea
+    accion = db.Column(db.String(20), nullable=False)
+    detalle = db.Column(db.String(255), nullable=False, default="")
+
+    tarea = db.relationship("Task", back_populates="cambios")
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "fecha": self.fecha.isoformat() if self.fecha else None,
+            "accion": self.accion,
+            "detalle": self.detalle,
+        }
+
+    def __repr__(self):
+        return f"<Cambio {self.id} {self.accion}>"

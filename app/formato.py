@@ -4,7 +4,7 @@ Se hace en Python y no con ``strftime("%b")`` porque el nombre del mes depende
 del "locale" del sistema operativo: en el contenedor Docker saldría en inglés.
 """
 
-from datetime import date
+from datetime import UTC, date
 
 MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 DIAS_URGENTE = 2
@@ -15,6 +15,20 @@ def fecha_corta(fecha):
     if not fecha:
         return ""
     return f"{fecha.day} {MESES[fecha.month - 1]} {fecha.year}"
+
+
+def fecha_hora(momento):
+    """Fecha y hora en la zona horaria local del servidor: '3 dic 2026 · 10:15'.
+
+    En la BD se guarda en UTC; en Docker la zona local la define la variable TZ
+    (America/Bogota). SQLite devuelve fechas sin zona: se asume que son UTC.
+    """
+    if not momento:
+        return ""
+    if momento.tzinfo is None:
+        momento = momento.replace(tzinfo=UTC)
+    local = momento.astimezone()
+    return f"{fecha_corta(local.date())} · {local:%H:%M}"
 
 
 def fecha_relativa(fecha, hoy=None):
@@ -48,4 +62,5 @@ def urgencia(tarea, hoy=None):
 def registrar_filtros(app):
     app.add_template_filter(fecha_corta)
     app.add_template_filter(fecha_relativa)
+    app.add_template_filter(fecha_hora)
     app.add_template_global(urgencia)

@@ -3,8 +3,14 @@
 from datetime import date
 
 from app.consultas import calcular_estadisticas
-from app.models import ESTADOS, PRIORIDADES, Task
-from app.semilla import TAREAS_EJEMPLO, cargar_semilla, comando_semilla, tareas_de_ejemplo
+from app.models import ESTADOS, PRIORIDADES, Cambio, Subtarea, Task
+from app.semilla import (
+    CHECKLISTS,
+    TAREAS_EJEMPLO,
+    cargar_semilla,
+    comando_semilla,
+    tareas_de_ejemplo,
+)
 from app.validacion import validar_tarea
 
 HOY = date(2026, 12, 3)
@@ -60,3 +66,20 @@ def test_comando_flask_semilla(app):
 
 def test_comando_registrado_en_la_app(app):
     assert "semilla" in app.cli.commands
+
+
+def test_semilla_carga_checklists_e_historial(app):
+    cargar_semilla(hoy=HOY)
+    titulos = {t[0] for t in TAREAS_EJEMPLO}
+    assert set(CHECKLISTS) <= titulos, "cada checklist debe corresponder a una tarea"
+    assert Subtarea.query.count() == sum(len(pasos) for pasos in CHECKLISTS.values())
+    assert Cambio.query.count() == len(TAREAS_EJEMPLO)
+    porcentajes = {t.progreso["porcentaje"] for t in Task.query if t.subtareas}
+    assert len(porcentajes) > 1, "la demo debe mostrar distintos niveles de avance"
+
+
+def test_reiniciar_borra_tambien_subtareas_e_historial(app):
+    cargar_semilla(hoy=HOY)
+    cargar_semilla(reiniciar=True, hoy=HOY)
+    assert Subtarea.query.count() == sum(len(pasos) for pasos in CHECKLISTS.values())
+    assert Cambio.query.count() == len(TAREAS_EJEMPLO)

@@ -31,6 +31,7 @@ class Config:
     # abre el NAVEGADOR del usuario (por eso localhost y no el nombre del servicio).
     GRAFANA_URL = os.environ.get("GRAFANA_URL", "http://localhost:3000")
     PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "http://localhost:9090")
+    REPO_URL = os.environ.get("REPO_URL", "https://github.com/GojoSatorouXD/gestor-tareas-devops")
 
 
 class TestingConfig(Config):
