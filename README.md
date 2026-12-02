@@ -277,13 +277,13 @@ flask --app wsgi run --debug       # http://localhost:5000 (usa SQLite local)
 
 ## 5. Pruebas automatizadas
 
-**168 pruebas** con **pytest**, con **~99 % de cobertura**. El mínimo exigido es 85 %: si la cobertura baja de ahí, el CI falla.
+**256 pruebas** con **pytest**, con **~99 % de cobertura**. El mínimo exigido es 85 %: si la cobertura baja de ahí, el CI falla.
 
 | Tipo | Carpeta | Qué verifica |
 |------|---------|--------------|
-| Unitarias | `tests/unitarias/` | Modelo (`esta_vencida`, `to_dict`), validación, filtros, estadísticas, consultas del tablero, formato de fechas, datos de ejemplo, configuración y formato de logs, cada pieza por separado |
-| Integración | `tests/integracion/` | API REST y vistas web de punta a punta (HTTP → BD → respuesta): tablero, tabla, Kanban, 3 acciones por fila, toasts, formulario y gráficos; `/health`, `/metrics`, logs por petición, endpoints de demo |
-| Regresión | `tests/regresion/` | 20 pruebas marcadas con `@pytest.mark.regresion` que protegen reglas de negocio y **errores ya corregidos** (por ejemplo, el fallo de arranque que encontramos al levantar Docker, el *open redirect* o la *log injection*) |
+| Unitarias | `tests/unitarias/` | Modelo (`esta_vencida`, `to_dict`, progreso del checklist), historial, orden y paginación, versión, configuración de monitoreo, validación, filtros, estadísticas, consultas del tablero, formato de fechas, datos de ejemplo, configuración y formato de logs, cada pieza por separado |
+| Integración | `tests/integracion/` | API REST (incluye subtareas e historial) y vistas web de punta a punta (HTTP → BD → respuesta): tablero, tabla con orden y paginación, detalle, exportar CSV/Excel, acerca, Kanban, 3 acciones por fila, toasts, formulario y gráficos; `/health`, `/metrics`, logs por petición, endpoints de demo |
+| Regresión | `tests/regresion/` y otras carpetas | 30 pruebas marcadas con `@pytest.mark.regresion` que protegen reglas de negocio y **errores ya corregidos** (por ejemplo, el fallo de arranque que encontramos al levantar Docker, el *open redirect*, la *log injection*, la *CSV injection*, el contrato de la API y la estructura del dashboard de Grafana) |
 
 ```bash
 pip install -r requirements-dev.txt
@@ -512,6 +512,16 @@ python scripts/generar_trafico.py --duracion 120 --errores 30 --lentas 10   # in
 | 7 | `feature/observabilidad` | `/metrics`, logs por petición, Prometheus, Grafana provisionado y alerta | José Luis |
 | 8 | `feature/demo` | Endpoints de incidentes, script de tráfico, `DEMO.md` | Juan |
 | 9 | `docs/readme-final` | README final, diagramas, evidencias | José Luis |
+
+**Versión 1.0.0** (después de las 10 etapas, también con commits de ambos):
+
+| Rama | Contenido |
+|------|-----------|
+| `feature/funcionalidades-app` | Checklist, historial, detalle, exportar CSV/Excel, búsqueda instantánea, orden, paginación y página Acerca |
+| `feature/logs-loki` | Loki + Grafana Alloy, datasource y panel de logs |
+| `feature/releases` | Versionado semántico, CHANGELOG, imagen por versión e insignias |
+| `feature/presentacion` | Carpeta local de diapositivas (ignorada por Git) |
+| `docs/actualizar-v1` | README, DEMO.md, preguntas probables y evidencias |
 
 **Integrantes**
 
