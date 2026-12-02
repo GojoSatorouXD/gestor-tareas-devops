@@ -41,7 +41,11 @@
    | Security | …/security/code-scanning |
 6. Verificar `gh auth status` (cuenta `GojoSatorouXD`) y tener una terminal en `main` actualizado (`git pull`).
 
-**Plan B (sin internet):** las capturas de `evidencias/` muestran cada paso del pipeline.
+7. Abrir las diapositivas `presentacion/sustentacion-devops.pptx` (no están en el repo: se generan
+   localmente; también hay una copia en PDF). Cada diapositiva tiene en las **notas del orador** qué dice
+   Juan y qué dice José Luis.
+
+**Plan B (sin internet):** las capturas de `evidencias/` y de las diapositivas muestran cada paso del pipeline.
 
 ---
 
@@ -49,19 +53,19 @@
 
 - **Problema:** organizar tareas con prioridad, fecha límite y categoría, y saber qué está **vencido**.
 - **Lo importante del proyecto** es el flujo DevOps alrededor de la app.
-- Mostrar el **diagrama del README** y recorrer el flujo:
+- Mostrar la página **Acerca del proyecto** (http://localhost:8000/acerca) o el diagrama del README y recorrer el flujo:
   1. Push o PR a GitHub.
   2. GitHub Actions: lint, pruebas y seguridad.
   3. Build y prueba de humo.
   4. Trivy.
   5. Publicación en GHCR.
   6. `docker compose` con la imagen publicada.
-  7. Prometheus y Grafana, más los logs.
+  7. Prometheus y Grafana, más los logs centralizados en Loki.
 - **Tecnologías:**
   - Flask, SQLAlchemy, PostgreSQL y Gunicorn.
   - Docker y Docker Compose.
   - GitHub Actions, GHCR, Gitleaks, Trivy, CodeQL y Dependabot.
-  - Prometheus y Grafana.
+  - Prometheus, Grafana, Loki y Grafana Alloy.
 
 ## 2. La aplicación funcionando — *Juan* (2 min)
 
@@ -72,27 +76,42 @@
    - mostrar que cada fila tiene **siempre los mismos 3 botones** (Completar/Reabrir, Editar, Eliminar);
    - completar una tarea vencida: aparece el aviso verde y ya no cuenta como vencida;
    - eliminar: se abre el **modal de confirmación**.
-3. Cambiar a **Kanban** y arrastrar una tarjeta de *Pendiente* a *En progreso*.
-4. **Nueva tarea**: enviar el formulario vacío para mostrar la validación; luego crear una
+3. **Búsqueda instantánea, orden y paginación**: escribir "demo" en el buscador (filtra mientras se
+   escribe, sin recargar; la URL cambia), hacer clic en el encabezado *Prioridad* dos veces
+   (ascendente/descendente) y pasar a la página 2.
+4. **Exportar**: con un filtro aplicado (p. ej. *Pendiente*), descargar **Excel** y abrirlo: mismas
+   tareas, encabezado fijo con autofiltro y hoja *Resumen* con los filtros usados.
+5. **Detalle con checklist e historial**: abrir *Preparar diapositivas de la sustentación*:
+   - marcar un paso del checklist → la barra de progreso sube;
+   - agregar un paso nuevo;
+   - el **historial** registra cada cambio con fecha y hora;
+   - editar la prioridad y ver en el historial `prioridad: alta → media`.
+6. Cambiar a **Kanban** y arrastrar una tarjeta de *Pendiente* a *En progreso* (la barra de progreso también aparece en las tarjetas).
+7. **Nueva tarea**: enviar el formulario vacío para mostrar la validación; luego crear una
    con fecha límite **ayer**: aparece resaltada como **Vencida**.
-5. **Estadísticas**: gráficos por estado (dona), prioridad y categoría. Cambiar a modo oscuro con el botón de la luna.
-6. Mostrar la API REST y el health check:
+8. **Estadísticas**: gráficos por estado (dona), prioridad y categoría. Cambiar a modo oscuro con el botón de la luna.
+9. Mostrar la API REST y el health check:
    ```bash
    curl localhost:8000/api/tasks?vencidas=true
+   curl "localhost:8000/api/tasks?orden=prioridad&dir=desc"
+   curl localhost:8000/api/tasks/1/subtareas      # checklist y progreso (usar un id existente)
+   curl localhost:8000/api/tasks/1/historial
    curl localhost:8000/health
    ```
 
 ## 3. Pruebas automatizadas — *José Luis* (2 min)
 
 ```bash
-pytest --cov=app --cov-report=term-missing   # 168 pruebas, cobertura ~99 %
+pytest --cov=app --cov-report=term-missing   # 256 pruebas, cobertura ~99 %
 pytest -m regresion -v                       # solo las de regresión
 ruff check .                                 # lint
 ```
 - **Unitarias**: modelo, validación, filtros y estadísticas, cada pieza aislada.
 - **Integración**: API y web de punta a punta.
 - **Regresión**: protegen errores ya corregidos. Ejemplo:
-  `test_arranque_fuera_de_modo_pruebas_registra_inicio` cubre un bug real que encontramos al levantar Docker.
+  `test_arranque_fuera_de_modo_pruebas_registra_inicio` cubre un bug real que encontramos al levantar Docker;
+  `test_exportar_no_ejecuta_formulas` protege contra *CSV injection* y
+  `test_to_dict_de_la_tarea_no_incluye_subtareas` garantiza que la API no cambió su contrato.
 
 ## 4. CI: de rojo a verde — *Juan* (4 min)
 
@@ -127,12 +146,16 @@ git push
 1. Abrir la ejecución del pipeline en `main`:
    - el job **Build, prueba de humo, Trivy y publicación** con sus pasos;
    - el resumen con las etiquetas publicadas.
-2. Abrir la página del **paquete**: las etiquetas `latest` y `sha-<commit>`.
+2. Abrir la página del **paquete**: las etiquetas `latest`, `sha-<commit>`, `1.0.0` y `1.0`.
    - `sha-<commit>` identifica exactamente qué commit generó la imagen; sirve para *rollback*.
+   - `1.0.0` es la versión semántica: mostrar el **release v1.0.0** y `CHANGELOG.md`, y explicar que el
+     pipeline verificó que el tag coincide con `app/version.py` antes de publicar.
+   - Señalar las **insignias** del README (CI, cobertura real publicada por el CI, versión y GHCR).
 3. Mostrar que lo que corre localmente **es la imagen publicada**:
    ```bash
    docker compose images app
-   docker pull ghcr.io/gojosatorouxd/gestor-tareas-devops:latest
+   docker pull ghcr.io/gojosatorouxd/gestor-tareas-devops:1.0.0
+   curl -s localhost:8000/metrics | grep gestor_app_info   # versión que está corriendo
    ```
 
 ## 6. DevSecOps — *Juan* (5 min)
@@ -240,3 +263,50 @@ gh pr create --title "Demo: dependencia vulnerable" --body "Trivy debe detectarl
 | Panel de logs vacío | `docker compose logs alloy` y `curl localhost:3100/ready` (Loki tarda ~15 s en estar listo) |
 | Empezar de cero | `docker compose down -v && docker compose up -d` (borra los datos) |
 | Sin internet para `pull` | `docker compose up -d --build` (construye la imagen localmente) |
+
+---
+
+## Preguntas probables de la docente (y quién responde)
+
+### Aplicación — *José Luis*
+- **¿Por qué el patrón factory (`create_app`)?** Para crear una app con SQLite en memoria en las pruebas y otra con PostgreSQL en producción sin cambiar código; solo cambian las variables de entorno.
+- **¿Qué hace exactamente `/health`?** Ejecuta `SELECT 1` en la base de datos: `200` si responde, `503` si no. Lo usa el `HEALTHCHECK` de Docker y la prueba de humo del CI.
+- **¿Cómo crearon las tablas nuevas (subtareas, historial) sin migraciones?** `db.create_all()` crea las tablas que no existen al arrancar. No alteramos columnas existentes; para cambios de columnas usaríamos Alembic.
+- **¿Agregar el checklist rompió la API?** No: las subtareas tienen su propio recurso (`/api/tasks/<id>/subtareas`) y una prueba de regresión verifica que `GET /api/tasks/<id>` devuelve los mismos campos.
+- **¿Cómo funciona el historial?** Cada creación, edición, cambio de estado o del checklist agrega una fila en `cambios` dentro de la MISMA transacción: si el cambio falla, tampoco queda en el historial.
+
+### Interfaz — *Juan*
+- **¿La búsqueda instantánea filtra en el navegador?** No. El JavaScript pide la misma página al servidor con `fetch()` y reemplaza solo los resultados. El filtrado está en un solo lugar (Python), la URL se actualiza y sin JavaScript todo funciona igual.
+- **¿Por qué paginar en Python y no en SQL?** La misma lista filtrada se usa para la tabla, el Kanban y la exportación; con cientos de tareas es suficiente. Con millones usaríamos `LIMIT/OFFSET` en SQL.
+- **¿Qué es la *CSV injection*?** Un texto como `=HYPERLINK(...)` se ejecutaría como fórmula al abrir el archivo en Excel. Los valores que empiezan por `= + - @` se guardan con un apóstrofo y se ven como texto.
+
+### Pruebas — *José Luis*
+- **¿Diferencia entre prueba unitaria y de regresión?** La unitaria prueba una pieza aislada; la de regresión protege un comportamiento que ya funcionaba o un error ya corregido para que no vuelva (`pytest -m regresion`).
+- **¿Por qué SQLite en las pruebas si producción usa PostgreSQL?** Son rápidas y aisladas; la compatibilidad con PostgreSQL la verifica la prueba de humo del CI con la imagen real.
+- **¿Qué pasa si la cobertura baja del 85 %?** `fail_under = 85` en `pyproject.toml`: el job de pruebas falla y la imagen no se publica.
+
+### Docker — *Juan*
+- **¿Por qué multi-stage?** La etapa de construcción tiene compiladores; la final solo copia lo necesario: imagen más pequeña y con menos superficie de ataque.
+- **¿Por qué usuario no-root?** Si alguien compromete la app, no tiene privilegios de root dentro del contenedor.
+- **¿Cómo espera la app a PostgreSQL?** `depends_on` con `condition: service_healthy` y el healthcheck `pg_isready` de la base de datos.
+
+### CI/CD y versiones — *José Luis*
+- **¿Cómo garantizan que solo se publica si las pruebas pasan?** El job de publicación tiene `needs: [lint, pruebas, seguridad]`; si uno falla, queda *skipped*.
+- **¿Para qué sirve la etiqueta `sha-<commit>`?** Trazabilidad: sabemos qué código exacto corre y podemos volver a una imagen anterior (*rollback*).
+- **¿Qué es el versionado semántico?** `MAYOR.MENOR.PARCHE`: mayor si se rompe la compatibilidad, menor para funcionalidades nuevas, parche para correcciones. Al crear el tag `v1.0.0` el pipeline verifica que coincida con `app/version.py` y publica `1.0.0` y `1.0`.
+- **¿La insignia de cobertura es real?** Sí: el job `insignia-cobertura` guarda el porcentaje del CI en la rama `badges` y shields.io lo lee.
+- **¿Es entrega continua o despliegue continuo?** Entrega continua: la imagen queda publicada y lista; el despliegue es `docker compose pull && up`. El despliegue automático a un servidor sería el siguiente paso.
+
+### DevSecOps — *Juan*
+- **¿Qué encontró cada herramienta?** Trivy: un paquete de Debian vulnerable (se actualizó la imagen). CodeQL: acciones sin fijar a hash, *open redirect* y *log injection*. Dependabot: actualizaciones de Flask, pytest y python-dotenv. Gitleaks: un token falso del guion (documentado como falso positivo).
+- **¿Dónde se ven los resultados?** En *Security → Code scanning* (SARIF) y en el log de cada job.
+- **¿Montar `docker.sock` en Alloy no es riesgoso?** Sí da acceso a Docker; por eso se monta en **solo lectura**, solo en el entorno local y solo para leer logs. En un servidor real se usaría el driver de logging o un agente con permisos limitados.
+
+### Observabilidad y logs — *José Luis* (métricas) y *Juan* (logs)
+- **¿Diferencia entre métricas y logs?** Las métricas son números agregados en el tiempo (cuántos errores por segundo); los logs son eventos individuales con detalle (qué petición falló y por qué). La métrica avisa; el log explica.
+- **¿Por qué la etiqueta `ruta` usa la plantilla y no la URL real?** Para no crear una serie por cada id (alta cardinalidad).
+- **¿Cómo funciona la alerta?** Calcula el % de respuestas 5xx del último minuto; si supera 5 % durante 30 s pasa de *Pending* a *Firing*.
+- **¿Por qué Alloy y no Promtail o el driver de Docker?** Promtail llegó a fin de soporte y Alloy es su reemplazo oficial. El driver `loki` exige instalar un plugin en cada máquina, lo que rompe el "un solo `docker compose up`".
+- **¿Cómo se obtiene el nivel del log en Loki?** Alloy aplica una expresión regular al formato `fecha | NIVEL | origen | mensaje` y guarda `nivel` como etiqueta.
+- **¿Cuánto tiempo se guardan?** Métricas y logs, 7 días (`retention_period` en Loki y `retention.time` en Prometheus).
+
