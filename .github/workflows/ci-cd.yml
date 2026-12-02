@@ -46,7 +46,7 @@ jobs:
     name: Lint (ruff)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v6
         with:
@@ -67,7 +67,7 @@ jobs:
     name: Pruebas (pytest + cobertura)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v6
         with:
@@ -145,7 +145,7 @@ jobs:
       contents: read
       security-events: write # para subir los SARIF a Code scanning
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # historial completo: Gitleaks revisa todos los commits
 
@@ -190,7 +190,7 @@ jobs:
       packages: write
       security-events: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Verificar que el tag coincida con app/version.py
         if: startsWith(github.ref, 'refs/tags/v')
