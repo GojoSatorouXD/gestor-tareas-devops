@@ -11,12 +11,23 @@
 | POST /tareas/<id>/estado      | Cambia el estado (arrastrar en el Kanban)     |
 | POST /tareas/<id>/eliminar    | Elimina (con modal de confirmación)           |
 | GET  /estadisticas            | Gráficos por estado, prioridad y categoría    |
+| GET  /tareas/exportar.<fmt>   | Descarga CSV o Excel con los filtros actuales |
 """
 
 import logging
 from datetime import date
 
-from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    Response,
+    abort,
+    current_app,
+    flash,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 
 from ..consultas import (
     actividad_reciente,
@@ -24,9 +35,11 @@ from ..consultas import (
     categorias_existentes,
     filtrar_tareas,
     filtros_desde_args,
+    orden_desde_args,
     proximas_a_vencer,
     tareas_vencidas,
 )
+from ..exportar import FORMATOS, a_csv, a_excel, describir_filtros
 from ..extensions import db
 from ..metricas import registrar_cambio_estado, registrar_creacion, registrar_eliminacion
 from ..models import ESTADOS, ETIQUETAS_ESTADO, PRIORIDADES, Task
@@ -248,4 +261,26 @@ def estadisticas():
         categorias=[(nombre, c, _porcentaje(c, total)) for nombre, c in categorias],
         maximo_categoria=categorias[0][1] if categorias else 0,
         maximo_prioridad=maximo_prioridad,
+    )
+
+
+@bp.get("/tareas/exportar.<formato>")
+def exportar(formato):
+    """Descarga la lista filtrada y ordenada (los mismos parámetros que /tareas)."""
+    if formato not in FORMATOS:
+        abort(404)
+    filtros = filtros_desde_args(request.args)
+    orden, direccion = orden_desde_args(request.args)
+    lista = filtrar_tareas(**filtros, orden=orden, direccion=direccion)
+    hoy = date.today()
+    if formato == "csv":
+        contenido = a_csv(lista, hoy)
+    else:
+        contenido = a_excel(lista, describir_filtros(filtros, orden, direccion), hoy)
+    nombre = f"tareas-{hoy.isoformat()}.{formato}"
+    log.info("Exportación %s: %s tareas", formato, len(lista))
+    return Response(
+        contenido,
+        mimetype=FORMATOS[formato],
+        headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
     )
