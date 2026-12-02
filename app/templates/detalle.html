@@ -80,8 +80,8 @@
         <dt>Fecha límite</dt>
         <dd>{% if tarea.fecha_limite %}{{ tarea.fecha_limite|fecha_corta }} · {{ ui.fecha_limite(tarea, hoy) }}{% else %}<span class="sin-dato">Sin fecha</span>{% endif %}</dd>
         <dt>Categoría</dt><dd>{{ tarea.categoria or '—' }}</dd>
-        <dt>Creada</dt><dd>{{ tarea.creada_en.date()|fecha_corta }}</dd>
-        <dt>Última modificación</dt><dd>{{ tarea.actualizada_en.date()|fecha_corta }}</dd>
+        <dt>Creada</dt><dd>{{ tarea.creada_en|fecha_hora }}</dd>
+        <dt>Última modificación</dt><dd>{{ tarea.actualizada_en|fecha_hora }}</dd>
         <dt>API</dt><dd><a href="{{ url_for('api.obtener', tarea_id=tarea.id) }}"><code>/api/tasks/{{ tarea.id }}</code></a></dd>
       </dl>
     </section>
