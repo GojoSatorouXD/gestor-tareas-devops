@@ -4,9 +4,10 @@ La API REST y las vistas web llaman a estas mismas funciones, así ambas
 devuelven exactamente los mismos resultados.
 """
 
+import math
 from datetime import date
 
-from sqlalchemy import func, or_
+from sqlalchemy import case, func, or_
 
 from .extensions import db
 from .models import ESTADOS, PRIORIDADES, Task
@@ -25,13 +26,45 @@ def filtros_desde_args(args):
     }
 
 
+# Columnas por las que se puede ordenar la lista (?orden=...&dir=asc|desc).
+# Prioridad y estado se ordenan por su "peso" y no alfabéticamente.
+COLUMNAS_ORDEN = {
+    "titulo": func.lower(Task.titulo),
+    "categoria": Task.categoria,
+    "prioridad": case({"baja": 1, "media": 2, "alta": 3}, value=Task.prioridad, else_=0),
+    "estado": case({"pendiente": 1, "en_progreso": 2, "completada": 3}, value=Task.estado, else_=0),
+    "fecha": Task.fecha_limite,
+    "creada": Task.creada_en,
+}
+DIRECCIONES = ("asc", "desc")
+TAMANOS_PAGINA = (10, 25, 50)
+
+
+def orden_desde_args(args):
+    """Lee ?orden= y ?dir= de la URL. Valores desconocidos = orden por defecto."""
+    orden = (args.get("orden") or "").strip().lower()
+    direccion = (args.get("dir") or "").strip().lower()
+    return (
+        orden if orden in COLUMNAS_ORDEN else None,
+        direccion if direccion in DIRECCIONES else "asc",
+    )
+
+
 def filtrar_tareas(
-    estado=None, prioridad=None, categoria=None, texto=None, solo_vencidas=False, hoy=None
+    estado=None,
+    prioridad=None,
+    categoria=None,
+    texto=None,
+    solo_vencidas=False,
+    hoy=None,
+    orden=None,
+    direccion="asc",
 ):
     """Devuelve las tareas que cumplen todos los filtros indicados.
 
-    Orden: primero las que tienen fecha límite (la más próxima arriba) y luego
-    las demás, de la más reciente a la más antigua.
+    Orden por defecto: primero las que tienen fecha límite (la más próxima
+    arriba) y luego las demás, de la más reciente a la más antigua. Con
+    ``orden`` se ordena por esa columna; los valores vacíos siempre van al final.
     """
     hoy = hoy or date.today()
     consulta = Task.query
@@ -48,9 +81,48 @@ def filtrar_tareas(
     if solo_vencidas:
         consulta = consulta.filter(Task.fecha_limite < hoy, Task.estado != "completada")
 
+    if orden in COLUMNAS_ORDEN:
+        columna = COLUMNAS_ORDEN[orden]
+        criterio = columna.desc() if direccion == "desc" else columna.asc()
+        return consulta.order_by(columna.is_(None), criterio, Task.id).all()
+
     return consulta.order_by(
         Task.fecha_limite.is_(None), Task.fecha_limite, Task.creada_en.desc(), Task.id.desc()
     ).all()
+
+
+def _entero(valor, por_defecto):
+    try:
+        return int(valor)
+    except (TypeError, ValueError):
+        return por_defecto
+
+
+def paginar(elementos, pagina=1, por_pagina=10):
+    """Divide una lista en páginas.
+
+    Se pagina en Python (y no en SQL) porque la misma lista filtrada se usa
+    para la vista Kanban y para exportar; con cientos de tareas es suficiente.
+    Una página fuera de rango se ajusta a la primera o la última.
+    """
+    por_pagina = _entero(por_pagina, TAMANOS_PAGINA[0])
+    if por_pagina not in TAMANOS_PAGINA:
+        por_pagina = TAMANOS_PAGINA[0]
+    total = len(elementos)
+    paginas = max(1, math.ceil(total / por_pagina))
+    pagina = min(max(1, _entero(pagina, 1)), paginas)
+    inicio = (pagina - 1) * por_pagina
+    return {
+        "elementos": elementos[inicio : inicio + por_pagina],
+        "pagina": pagina,
+        "paginas": paginas,
+        "por_pagina": por_pagina,
+        "total": total,
+        "desde": inicio + 1 if total else 0,
+        "hasta": min(inicio + por_pagina, total),
+        "anterior": pagina - 1 if pagina > 1 else None,
+        "siguiente": pagina + 1 if pagina < paginas else None,
+    }
 
 
 def contar_vencidas(hoy=None):
