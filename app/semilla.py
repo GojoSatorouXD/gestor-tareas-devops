@@ -18,7 +18,8 @@ from datetime import date, timedelta
 import click
 
 from .extensions import db
-from .models import Task
+from .historial import registrar
+from .models import Cambio, Subtarea, Task
 
 log = logging.getLogger("gestor")
 
@@ -215,6 +216,33 @@ TAREAS_EJEMPLO = [
 ]
 
 
+# Checklist de algunas tareas: (texto del paso, ¿hecho?). Así la demo muestra
+# barras de progreso en distintos niveles de avance.
+CHECKLISTS = {
+    "Preparar diapositivas de la sustentación": [
+        ("Diagrama de arquitectura", True),
+        ("Capturas del pipeline y de GHCR", True),
+        ("Diapositiva de DevSecOps", True),
+        ("Notas del orador", False),
+        ("Exportar a PDF", False),
+    ],
+    "Ensayar la demo con José Luis": [
+        ("Levantar el stack con docker compose up", True),
+        ("Simular incidente con /demo/error", False),
+        ("Mostrar logs en Grafana (Loki)", False),
+    ],
+    "Revisar hallazgos de Trivy en la imagen": [
+        ("Leer el reporte SARIF en Security", True),
+        ("Actualizar la imagen base", False),
+    ],
+    "Configurar alerta de tasa de errores en Grafana": [
+        ("Definir la consulta PromQL", True),
+        ("Probar con tráfico de errores", True),
+        ("Provisionar la regla en YAML", True),
+    ],
+}
+
+
 def tareas_de_ejemplo(hoy=None):
     """Construye los objetos Task de ejemplo (sin guardarlos)."""
     hoy = hoy or date.today()
@@ -237,9 +265,17 @@ def cargar_semilla(reiniciar=False, hoy=None):
     Devuelve la cantidad de tareas creadas.
     """
     if reiniciar:
+        # Borrado masivo: primero las tablas hijas (el borrado en bloque no aplica
+        # el "cascade" del ORM y SQLite no siempre aplica el de la base de datos).
+        Subtarea.query.delete()
+        Cambio.query.delete()
         borradas = Task.query.delete()
         log.warning("Semilla: se eliminaron %s tareas existentes", borradas)
     tareas = tareas_de_ejemplo(hoy)
+    for tarea in tareas:
+        for texto, hecha in CHECKLISTS.get(tarea.titulo, []):
+            tarea.subtareas.append(Subtarea(texto=texto, hecha=hecha))
+        registrar(tarea, "creada", "Tarea de ejemplo (flask semilla)")
     db.session.add_all(tareas)
     db.session.commit()
     log.info("Semilla: %s tareas de ejemplo creadas", len(tareas))
