@@ -40,5 +40,8 @@ Thumbs.db
 # --- Documentos privados del curso (enunciado PDF) ---
 docs/
 
+# --- Diapositivas de la sustentación (se generan localmente: pptx, pdf y capturas) ---
+presentacion/
+
 # --- Configuración local de herramientas ---
 .claude/
