@@ -8,9 +8,13 @@ secretos en el repositorio.
 import os
 import secrets
 
+from .version import __version__
+
 
 class Config:
     """Configuración base (desarrollo y producción)."""
+
+    VERSION = __version__
 
     # Si no se define SECRET_KEY se genera una aleatoria al arrancar.
     # Es seguro (nadie la conoce), pero las sesiones se invalidan al reiniciar.

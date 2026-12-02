@@ -13,6 +13,9 @@ Métricas de negocio:
 - gestor_tareas{estado}                                tareas actuales por estado (desde la BD)
 - gestor_tareas_vencidas                               tareas vencidas actuales (desde la BD)
 
+Información:
+- gestor_app_info{version}                             siempre 1; la etiqueta dice qué versión corre
+
 La etiqueta "ruta" usa la plantilla de la ruta (/api/tasks/<int:tarea_id>) y no la
 URL real (/api/tasks/57); así no se crea una serie nueva por cada id.
 """
@@ -21,10 +24,18 @@ import logging
 import time
 
 from flask import Blueprint, Response, g, request
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    Counter,
+    Gauge,
+    Histogram,
+    Info,
+    generate_latest,
+)
 
 from .consultas import calcular_estadisticas
 from .registro import limpiar_para_log
+from .version import __version__
 
 log = logging.getLogger("gestor.peticiones")
 
@@ -53,6 +64,10 @@ TAREAS_COMPLETADAS = Counter("gestor_tareas_completadas_total", "Tareas marcadas
 TAREAS_ELIMINADAS = Counter("gestor_tareas_eliminadas_total", "Tareas eliminadas")
 TAREAS_POR_ESTADO = Gauge("gestor_tareas", "Tareas actuales por estado", ["estado"])
 TAREAS_VENCIDAS = Gauge("gestor_tareas_vencidas", "Tareas vencidas actualmente")
+
+# Patrón "info" de Prometheus: permite ver en Grafana qué versión está desplegada.
+INFO_APP = Info("gestor_app", "Información de la aplicación desplegada")
+INFO_APP.info({"version": __version__})
 
 bp = Blueprint("metricas", __name__)
 
