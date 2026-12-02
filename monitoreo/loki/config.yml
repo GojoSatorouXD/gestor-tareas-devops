@@ -1,0 +1,43 @@
+# Loki: base de datos de LOGS (como Prometheus, pero para líneas de texto).
+# Modo "monolítico" (un solo proceso) con almacenamiento en disco: suficiente
+# para un proyecto académico. Los logs se guardan 7 días.
+auth_enabled: false # un solo "inquilino"; Loki no se expone fuera de la red de compose salvo el puerto 3100
+
+server:
+  http_listen_port: 3100
+  log_level: warn
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+# Esquema del índice (TSDB, el recomendado desde Loki 3).
+schema_config:
+  configs:
+    - from: 2024-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  retention_period: 168h # 7 días, igual que Prometheus
+
+# El compactor es el que borra los logs más viejos que retention_period.
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+
+analytics:
+  reporting_enabled: false
