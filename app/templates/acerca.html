@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block titulo %}Acerca del proyecto{% endblock %}
+{% block contenido %}
+<div class="pagina-cabecera">
+  <div>
+    <h1>Acerca del proyecto</h1>
+    <p>Trabajo final de la Electiva DevOps · UNIAJC. Así viaja un cambio desde el código hasta producción y cómo lo observamos.</p>
+  </div>
+  <a class="boton boton-sec" href="{{ repo_url }}" target="_blank" rel="noopener">{{ ui.icono("codigo") }}Ver repositorio{{ ui.icono("externo", "icono-chico") }}</a>
+</div>
+
+{# Diagrama del flujo DevOps: HTML + CSS propio (sin librerías), se adapta a pantallas pequeñas. #}
+<section class="tarjeta" aria-labelledby="titulo-flujo">
+  <header class="tarjeta-cabecera"><h2 id="titulo-flujo">{{ ui.icono("flujo") }}Flujo DevOps de punta a punta</h2></header>
+  <ol class="flujo">
+    {% for paso in pasos %}
+    <li class="flujo-paso flujo-{{ paso.clave }}">
+      <span class="flujo-numero">{{ loop.index }}</span>
+      <strong>{{ paso.titulo }}</strong>
+      <span class="flujo-herramientas">{{ paso.herramientas }}</span>
+      <p>{{ paso.descripcion }}</p>
+    </li>
+    {% endfor %}
+  </ol>
+  <p class="flujo-retro">{{ ui.icono("reabrir", "icono-chico") }}Retroalimentación: lo que vemos en Grafana (métricas, alertas y logs) genera nuevas tareas y cambios, y el ciclo vuelve a empezar.</p>
+</section>
+
+<div class="rejilla-graficos acerca-rejilla">
+  <section class="tarjeta" aria-labelledby="titulo-cambio">
+    <header class="tarjeta-cabecera"><h2 id="titulo-cambio">Cómo llega un cambio a producción</h2></header>
+    <ol class="historial pasos-cambio">
+      {% for titulo, detalle in recorrido %}
+      <li><span class="historial-punto" aria-hidden="true"></span><div><strong>{{ titulo }}</strong><p>{{ detalle }}</p></div></li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  <section class="tarjeta" aria-labelledby="titulo-requisitos">
+    <header class="tarjeta-cabecera"><h2 id="titulo-requisitos">Requisitos de la docente</h2></header>
+    <table class="tabla tabla-simple">
+      <thead><tr><th scope="col">Requisito</th><th scope="col">Cómo se cumple</th></tr></thead>
+      <tbody>
+        {% for requisito, como in requisitos %}
+        <tr><td><strong>{{ requisito }}</strong></td><td>{{ como }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+
+<section class="tarjeta" aria-labelledby="titulo-enlaces">
+  <header class="tarjeta-cabecera"><h2 id="titulo-enlaces">Enlaces útiles</h2></header>
+  <div class="enlaces-acerca">
+    {% for texto, url, externo in enlaces %}
+    <a class="enlace-obs" href="{{ url }}" {% if externo %}target="_blank" rel="noopener"{% endif %}>{{ texto }}{{ ui.icono("externo", "icono-chico externo") }}</a>
+    {% endfor %}
+  </div>
+  <p class="acerca-pie">Integrantes: <strong>Juan</strong> (GojoSatorouXD) y <strong>José Luis</strong> (Joseluis0221) · Docente: Angela María Vargas Arcila{% if version %} · Versión <strong>{{ version }}</strong>{% endif %}</p>
+</section>
+{% endblock %}

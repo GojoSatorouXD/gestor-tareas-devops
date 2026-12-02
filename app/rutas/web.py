@@ -12,6 +12,7 @@
 | POST /tareas/<id>/estado      | Cambia el estado (arrastrar en el Kanban)     |
 | POST /tareas/<id>/eliminar    | Elimina (con modal de confirmación)           |
 | GET  /estadisticas            | Gráficos por estado, prioridad y categoría    |
+| GET  /acerca                  | Acerca del proyecto: flujo DevOps (diagrama)  |
 | GET  /tareas/exportar.<fmt>   | Descarga CSV o Excel con los filtros actuales |
 | GET  /tareas/<id>             | Detalle: checklist con progreso e historial   |
 | POST /tareas/<id>/subtareas   | Agrega un paso al checklist                   |
@@ -34,6 +35,7 @@ from flask import (
     url_for,
 )
 
+from .. import acerca as contenido_acerca
 from ..consultas import (
     TAMANOS_PAGINA,
     actividad_reciente,
@@ -78,6 +80,7 @@ def datos_comunes():
         "etiquetas_estado": ETIQUETAS_ESTADO,
         "grafana_url": current_app.config.get("GRAFANA_URL"),
         "prometheus_url": current_app.config.get("PROMETHEUS_URL"),
+        "repo_url": current_app.config.get("REPO_URL"),
     }
 
 
@@ -399,3 +402,18 @@ def eliminar_subtarea(tarea_id, subtarea_id):
     tarea.subtareas.remove(subtarea)
     db.session.commit()
     return _ir_al_checklist(tarea)
+
+
+@bp.get("/acerca")
+def acerca():
+    config = current_app.config
+    return render_template(
+        "acerca.html",
+        pasos=contenido_acerca.PASOS,
+        recorrido=contenido_acerca.RECORRIDO,
+        requisitos=contenido_acerca.REQUISITOS,
+        enlaces=contenido_acerca.enlaces(
+            config["REPO_URL"], config["GRAFANA_URL"], config["PROMETHEUS_URL"]
+        ),
+        version=config.get("VERSION"),
+    )

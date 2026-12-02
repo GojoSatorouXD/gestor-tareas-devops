@@ -27,9 +27,14 @@
         <p class="menu-titulo">Gestión</p>
         <ul class="menu">
           <li><a href="{{ url_for('web.tablero') }}" {{ 'aria-current=page' if seccion == 'web.tablero' }}>{{ ui.icono("tablero") }}Tablero</a></li>
-          <li><a href="{{ url_for('web.tareas') }}" {{ 'aria-current=page' if seccion in ('web.tareas', 'web.editar') }}>{{ ui.icono("lista") }}Tareas</a></li>
+          <li><a href="{{ url_for('web.tareas') }}" {{ 'aria-current=page' if seccion in ('web.tareas', 'web.editar', 'web.detalle') }}>{{ ui.icono("lista") }}Tareas</a></li>
           <li><a href="{{ url_for('web.nueva') }}" {{ 'aria-current=page' if seccion == 'web.nueva' }}>{{ ui.icono("mas") }}Nueva tarea</a></li>
           <li><a href="{{ url_for('web.estadisticas') }}" {{ 'aria-current=page' if seccion == 'web.estadisticas' }}>{{ ui.icono("grafico") }}Estadísticas</a></li>
+        </ul>
+
+        <p class="menu-titulo">Proyecto</p>
+        <ul class="menu">
+          <li><a href="{{ url_for('web.acerca') }}" {{ 'aria-current=page' if seccion == 'web.acerca' }}>{{ ui.icono("flujo") }}Acerca del proyecto</a></li>
         </ul>
 
         <p class="menu-titulo">Observabilidad</p>

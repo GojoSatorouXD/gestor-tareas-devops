@@ -712,3 +712,34 @@ fieldset.campo { border: 0; margin: 0; padding: 0; min-width: 0; }
 .numero-pagina[aria-current="page"], .por-pagina a[aria-current="true"] { background: var(--primario); color: var(--primario-texto); }
 .por-pagina { display: flex; align-items: center; gap: 4px; }
 #resultados[aria-busy="true"] { opacity: .6; transition: opacity .15s; }
+
+/* ---------- Acerca del proyecto: diagrama del flujo DevOps ---------- */
+.flujo { list-style: none; margin: 0; padding: 24px 20px 8px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 28px; counter-reset: paso; }
+.flujo-paso { position: relative; display: grid; align-content: start; gap: 6px; padding: 16px 14px; border-radius: var(--radio);
+  border: 1px solid var(--borde); border-top: 4px solid var(--c-paso, var(--primario)); background: var(--superficie-2); }
+.flujo-paso:not(:last-child)::after { content: "→"; position: absolute; right: -22px; top: 50%; transform: translateY(-50%);
+  font-size: 20px; font-weight: 700; color: var(--texto-3); }
+.flujo-numero { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-size: 13px; font-weight: 700;
+  color: #fff; background: var(--c-paso, var(--primario)); }
+.flujo-herramientas { font-size: 12px; font-weight: 600; color: var(--c-paso, var(--primario)); }
+.flujo-paso p { margin: 0; font-size: 13px; color: var(--texto-2); }
+.flujo-repo { --c-paso: #475467; }
+.flujo-ci { --c-paso: #1570ef; }
+.flujo-seguridad { --c-paso: #d92d20; }
+.flujo-ghcr { --c-paso: #7a5af8; }
+.flujo-compose { --c-paso: #0e7090; }
+.flujo-observabilidad { --c-paso: #e04f16; }
+.flujo-retro { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 20px 20px; font-size: 13px; color: var(--texto-3); }
+.acerca-rejilla { margin: 24px 0; }
+.tabla-simple { min-width: 0; table-layout: auto; }
+.enlaces-acerca { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 16px 20px; }
+.acerca-pie { margin: 0; padding: 0 20px 18px; font-size: 13px; color: var(--texto-3); }
+@media (max-width: 1200px) {
+  .flujo { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .flujo-paso:nth-child(3)::after { content: none; }
+}
+@media (max-width: 640px) {
+  .flujo, .enlaces-acerca { grid-template-columns: 1fr; }
+  .flujo-paso:not(:last-child)::after { content: "↓"; right: auto; left: 50%; top: auto; bottom: -26px; transform: translateX(-50%); }
+  .flujo-paso:nth-child(3)::after { content: "↓"; }
+}
