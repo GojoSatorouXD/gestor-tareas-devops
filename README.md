@@ -1,9 +1,11 @@
 # Gestor de Tareas — Trabajo Final DevOps
 
-[![CI/CD](https://github.com/GojoSatorouXD/gestor-tareas-devops/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/GojoSatorouXD/gestor-tareas-devops/actions/workflows/ci-cd.yml)
+[![CI/CD](https://github.com/GojoSatorouXD/gestor-tareas-devops/actions/workflows/ci-cd.yml/badge.svg?branch=main)](https://github.com/GojoSatorouXD/gestor-tareas-devops/actions/workflows/ci-cd.yml)
+[![Cobertura](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FGojoSatorouXD%2Fgestor-tareas-devops%2Fbadges%2Fcobertura.json)](https://github.com/GojoSatorouXD/gestor-tareas-devops/actions/workflows/ci-cd.yml)
+[![Versión](https://img.shields.io/github/v/release/GojoSatorouXD/gestor-tareas-devops?label=versi%C3%B3n&color=4f46e5)](https://github.com/GojoSatorouXD/gestor-tareas-devops/releases)
+[![GHCR](https://img.shields.io/badge/GHCR-gestor--tareas--devops-2496ED?logo=docker&logoColor=white)](https://github.com/GojoSatorouXD/gestor-tareas-devops/pkgs/container/gestor-tareas-devops)
 [![CodeQL](https://github.com/GojoSatorouXD/gestor-tareas-devops/actions/workflows/codeql.yml/badge.svg)](https://github.com/GojoSatorouXD/gestor-tareas-devops/actions/workflows/codeql.yml)
 ![Python](https://img.shields.io/badge/python-3.12-blue)
-![Cobertura](https://img.shields.io/badge/cobertura-99%25-brightgreen)
 
 Proyecto final de la electiva **DevOps** — Institución Universitaria Antonio José Camacho (UNIAJC).
 Docente: **Ph.D. Angela María Vargas Arcila**.
