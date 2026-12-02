@@ -688,3 +688,27 @@ fieldset.campo { border: 0; margin: 0; padding: 0; min-width: 0; }
 .progreso-mini .progreso { width: 80px; height: 6px; }
 .titulo-tarea a { color: inherit; text-decoration: none; }
 .titulo-tarea a:hover { color: var(--primario); text-decoration: underline; }
+
+/* ---------- Lista: ordenar, paginar y exportar ---------- */
+.barra-derecha { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.exportar { display: inline-flex; align-items: center; gap: 2px; padding: 3px 3px 3px 10px; border-radius: 10px;
+  background: var(--superficie-hover); border: 1px solid var(--borde); font-size: 13px; color: var(--texto-2); }
+.exportar > span { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; font-weight: 600; }
+.exportar a { height: 30px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 7px; font-weight: 600; color: var(--texto); }
+.exportar a:hover { background: var(--superficie); text-decoration: none; box-shadow: var(--sombra-1); }
+.ordenar { display: inline-flex; align-items: center; gap: 4px; color: inherit; text-decoration: none; }
+.ordenar:hover { color: var(--primario); text-decoration: none; }
+.ordenar .flecha { font-size: 12px; color: var(--texto-3); }
+.ordenar.activa, .ordenar.activa .flecha { color: var(--primario); }
+.paginacion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 20px; border-top: 1px solid var(--borde); font-size: 14px; color: var(--texto-2); }
+.paginacion p { margin: 0; }
+.paginas { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.boton-chico { height: 32px; padding: 0 10px; font-size: 13px; }
+.boton[aria-disabled="true"] { opacity: .5; pointer-events: none; }
+.numero-pagina, .por-pagina a { display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 6px;
+  border-radius: var(--radio-chico); color: var(--texto-2); font-weight: 600; text-decoration: none; }
+.numero-pagina:hover, .por-pagina a:hover { background: var(--superficie-hover); text-decoration: none; }
+.numero-pagina[aria-current="page"], .por-pagina a[aria-current="true"] { background: var(--primario); color: var(--primario-texto); }
+.por-pagina { display: flex; align-items: center; gap: 4px; }
+#resultados[aria-busy="true"] { opacity: .6; transition: opacity .15s; }

@@ -3,7 +3,8 @@
 | Ruta                          | Vista                                         |
 |-------------------------------|-----------------------------------------------|
 | GET  /                        | Tablero: resumen, próximas a vencer, vencidas |
-| GET  /tareas                  | Lista en tabla o Kanban (?vista=kanban)       |
+| GET  /tareas                  | Lista en tabla o Kanban (?vista=kanban), con  |
+|                               | ?orden=&dir= y ?pagina=&por_pagina=           |
 | GET/POST /tareas/nueva        | Formulario de creación                        |
 | GET/POST /tareas/<id>/editar  | Formulario de edición                         |
 | POST /tareas/<id>/completar   | Marca como completada                         |
@@ -34,12 +35,14 @@ from flask import (
 )
 
 from ..consultas import (
+    TAMANOS_PAGINA,
     actividad_reciente,
     calcular_estadisticas,
     categorias_existentes,
     filtrar_tareas,
     filtros_desde_args,
     orden_desde_args,
+    paginar,
     proximas_a_vencer,
     tareas_vencidas,
 )
@@ -135,15 +138,39 @@ def tablero():
 @bp.get("/tareas")
 def tareas():
     filtros = filtros_desde_args(request.args)
-    lista = filtrar_tareas(**filtros)
+    orden, direccion = orden_desde_args(request.args)
+    lista = filtrar_tareas(**filtros, orden=orden, direccion=direccion)
     vista = _vista(request.args.get("vista"))
     columnas = {estado: [t for t in lista if t.estado == estado] for estado in ESTADOS}
+    # La tabla se pagina; el Kanban muestra todas las tareas filtradas.
+    pagina = paginar(lista, request.args.get("pagina", 1), request.args.get("por_pagina", 10))
     # Enlaces del selector Tabla/Kanban que conservan los filtros actuales.
     args = request.args.to_dict()
     urls_vista = {v: url_for("web.tareas", **{**args, "vista": v}) for v in VISTAS}
+
+    def url_lista(**cambios):
+        """URL de la lista conservando los parámetros actuales (None quita uno)."""
+        nuevos = {**args, **cambios}
+        return url_for("web.tareas", **{k: v for k, v in nuevos.items() if v is not None})
+
+    def url_orden(columna):
+        """Clic en un encabezado: ordena por esa columna; otro clic invierte el sentido."""
+        siguiente = "desc" if orden == columna and direccion == "asc" else "asc"
+        return url_lista(orden=columna, dir=siguiente, pagina=None)
+
+    # La descarga usa los mismos filtros y orden (sin vista ni paginación).
+    args_exportar = {k: v for k, v in args.items() if k not in ("vista", "pagina", "por_pagina")}
+    urls_exportar = {f: url_for("web.exportar", formato=f, **args_exportar) for f in FORMATOS}
     return render_template(
         "lista.html",
         tareas=lista,
+        pagina=pagina,
+        orden=orden,
+        direccion=direccion,
+        url_lista=url_lista,
+        url_orden=url_orden,
+        urls_exportar=urls_exportar,
+        tamanos_pagina=TAMANOS_PAGINA,
         columnas=columnas,
         vista=vista,
         urls_vista=urls_vista,

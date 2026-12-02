@@ -6,7 +6,8 @@
  *  1. Tema claro/oscuro          4. Modal de confirmación al eliminar
  *  2. Menú lateral en móvil      5. Kanban: arrastrar tarjetas entre columnas
  *  3. Toasts (mensajes flash)    6. Formulario: validación y ayudas en vivo
- *                                7. Filtros: aplicar al cambiar un selector
+ *                                7. Lista: búsqueda instantánea, orden y
+ *                                   paginación sin recargar la página
  */
 (function () {
   "use strict";
@@ -74,14 +75,16 @@
   var modal = $("#modal-eliminar");
   var formularioPendiente = null;
   if (modal && typeof modal.showModal === "function") {
-    $$("form.js-eliminar").forEach(function (form) {
-      form.addEventListener("submit", function (evento) {
-        evento.preventDefault();
-        formularioPendiente = form;
-        $("#modal-titulo-tarea").textContent = form.getAttribute("data-titulo") || "esta tarea";
-        modal.showModal();
-        $("#modal-cancelar").focus();
-      });
+    // Delegación de eventos: funciona también con filas que llegan después
+    // por la búsqueda instantánea (no hay que volver a enganchar cada botón).
+    document.addEventListener("submit", function (evento) {
+      var form = evento.target;
+      if (!form.matches || !form.matches("form.js-eliminar")) return;
+      evento.preventDefault();
+      formularioPendiente = form;
+      $("#modal-titulo-tarea").textContent = form.getAttribute("data-titulo") || "esta tarea";
+      modal.showModal();
+      $("#modal-cancelar").focus();
     });
     $("#modal-cancelar").addEventListener("click", function () { modal.close(); });
     $("#modal-confirmar").addEventListener("click", function () {
@@ -95,7 +98,9 @@
 
   /* 5. Kanban: arrastrar una tarjeta a otra columna cambia su estado ------- */
   var arrastrada = null;
-  $$(".tarjeta-kanban[draggable]").forEach(function (tarjeta) {
+  // Se llama al cargar la página y cada vez que la búsqueda instantánea trae tarjetas nuevas.
+  function activarKanban(raiz) {
+  $$(".tarjeta-kanban[draggable]", raiz).forEach(function (tarjeta) {
     tarjeta.addEventListener("dragstart", function (e) {
       arrastrada = tarjeta;
       tarjeta.classList.add("arrastrando");
@@ -108,7 +113,7 @@
       $$(".columna.sobre").forEach(function (c) { c.classList.remove("sobre"); });
     });
   });
-  $$(".columna[data-estado]").forEach(function (columna) {
+  $$(".columna[data-estado]", raiz).forEach(function (columna) {
     columna.addEventListener("dragover", function (e) {
       if (!arrastrada) return;
       e.preventDefault();
@@ -138,6 +143,8 @@
       form.submit();
     });
   });
+  }
+  activarKanban(document);
 
   /* 6. Formulario de tarea ------------------------------------------------ */
   var formTarea = $("#form-tarea");
@@ -181,9 +188,77 @@
     });
   }
 
-  /* 7. Filtros: al cambiar un selector se aplican sin pulsar "Filtrar" ---- */
+  /* 7. Lista: búsqueda instantánea, orden y paginación -------------------
+   * Al escribir en el buscador (con una pausa de 250 ms), cambiar un filtro o
+   * hacer clic en un encabezado / número de página, se pide la MISMA página
+   * al servidor con fetch() y solo se reemplaza el bloque #resultados.
+   * El filtrado lo sigue haciendo el servidor (una sola fuente de verdad) y la
+   * URL se actualiza, así se puede compartir o recargar. Sin JavaScript todo
+   * funciona igual con el botón "Filtrar" y enlaces normales.
+   */
   var formFiltros = $("#form-filtros");
-  if (formFiltros) {
+  var resultados = $("#resultados");
+  if (formFiltros && resultados && window.fetch && window.DOMParser && window.URLSearchParams) {
+    var temporizador = null;
+    var controlador = null;
+    var limpiar = $("#limpiar-filtros");
+
+    var urlDelFormulario = function () {
+      var params = new URLSearchParams();
+      new FormData(formFiltros).forEach(function (valor, clave) {
+        if (valor !== "") params.append(clave, valor);
+      });
+      // Se conservan el orden y el tamaño de página; la página vuelve a la 1.
+      var actuales = new URLSearchParams(window.location.search);
+      ["orden", "dir", "por_pagina"].forEach(function (clave) {
+        if (actuales.get(clave)) params.set(clave, actuales.get(clave));
+      });
+      return formFiltros.getAttribute("action") + "?" + params.toString();
+    };
+
+    var cargar = function (url) {
+      if (controlador) controlador.abort();
+      controlador = window.AbortController ? new AbortController() : null;
+      resultados.setAttribute("aria-busy", "true");
+      fetch(url, { headers: { "X-Requested-With": "fetch" }, signal: controlador ? controlador.signal : undefined })
+        .then(function (respuesta) { return respuesta.text(); })
+        .then(function (html) {
+          var nuevo = new DOMParser().parseFromString(html, "text/html").getElementById("resultados");
+          if (!nuevo) { window.location.href = url; return; }
+          resultados.innerHTML = nuevo.innerHTML;
+          resultados.removeAttribute("aria-busy");
+          if (limpiar) limpiar.hidden = nuevo.getAttribute("data-hay-filtros") !== "si";
+          window.history.replaceState(null, "", url);
+          activarKanban(resultados);
+        })
+        .catch(function (error) {
+          if (error.name !== "AbortError") window.location.href = url;
+        });
+    };
+
+    var busqueda = $("#q");
+    if (busqueda) {
+      busqueda.addEventListener("input", function () {
+        clearTimeout(temporizador);
+        temporizador = setTimeout(function () { cargar(urlDelFormulario()); }, 250);
+      });
+    }
+    $$("select, input[type=checkbox]", formFiltros).forEach(function (campo) {
+      campo.addEventListener("change", function () { cargar(urlDelFormulario()); });
+    });
+    formFiltros.addEventListener("submit", function (e) {
+      e.preventDefault();
+      cargar(urlDelFormulario());
+    });
+    // Encabezados ordenables, paginación y "por página" (enlaces dentro de #resultados).
+    resultados.addEventListener("click", function (e) {
+      var enlace = e.target.closest("a.ordenar, .paginacion a");
+      if (!enlace) return;
+      e.preventDefault();
+      cargar(enlace.href);
+    });
+  } else if (formFiltros) {
+    // Navegador sin fetch: al cambiar un selector se envía el formulario normal.
     $$("select, input[type=checkbox]", formFiltros).forEach(function (campo) {
       campo.addEventListener("change", function () { formFiltros.submit(); });
     });
