@@ -75,7 +75,7 @@ class Task(db.Model):
         return (
             self.fecha_limite is not None
             and self.estado != "completada"
-            and self.fecha_limite < hoy
+            and self.fecha_limite <= hoy
         )
 
     def to_dict(self):
