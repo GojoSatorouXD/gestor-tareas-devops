@@ -4,14 +4,14 @@
 #   2) "final":   copia solo lo necesario para ejecutar -> imagen más pequeña y segura.
 
 # ---------- Etapa 1: dependencias ----------
-FROM python:3.12-slim AS builder
+FROM python:3.15-slim AS builder
 
 WORKDIR /build
 COPY requirements.txt .
 RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
 # ---------- Etapa 2: imagen final ----------
-FROM python:3.12-slim AS final
+FROM python:3.15-slim AS final
 
 LABEL org.opencontainers.image.title="gestor-tareas" \
       org.opencontainers.image.description="Gestor de tareas Flask - Trabajo final DevOps UNIAJC" \
